@@ -1,3 +1,0 @@
-interface:
-  display_name: "Conventional Commit"
-  short_description: "Create safe Conventional Commits"
