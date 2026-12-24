@@ -42,7 +42,8 @@ const against = async (
   environment = async (origin: string): Promise<Record<string, string>> => ({
     ARTIFLOW_CONFIG_DIR: folder,
     ARTIFLOW_URL: origin,
-    ARTIFLOW_TOKEN: "token",
+    // A login is for a CLI that has no token yet.
+    ...(args.includes("login") ? {} : { ARTIFLOW_TOKEN: "token" }),
   }),
 ) => {
   const received: Array<string | undefined> = []
