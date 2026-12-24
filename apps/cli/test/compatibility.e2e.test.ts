@@ -86,6 +86,7 @@ const ID = "a".repeat(24)
 describe.concurrent.each([
   ["list", ["list"]],
   ["publish", ["publish", "a.txt"]],
+  ["publish --artifact", ["publish", "a.txt", "--artifact", ID]],
   ["delete", ["delete", ID, "--yes"]],
   ["auth status", ["auth", "status"]],
   ["auth login", ["auth", "login", "<server>", "--no-browser"]],

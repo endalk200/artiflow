@@ -42,6 +42,24 @@ const OwnerRpcs = RpcGroup.make(
     success: Schema.Struct({ id: ArtifactId, revision: RevisionNumber }),
     error: PublishRejected,
   }),
+  /**
+   * Adds a revision to a published artifact. This is a call of its own, and not an option of BeginPublish, because a
+   * server ignores an option it does not know and would create a new artifact.
+   */
+  Rpc.make("BeginRevision", {
+    payload: {
+      id: ArtifactId,
+      entry: Schema.NullOr(FilePath),
+      files: Schema.Array(ArtifactFile),
+      /** Replaces the title. */
+      title: Schema.optionalKey(Title),
+      /** Added to the tags that the artifact has. */
+      tags: Schema.Array(Tag),
+    },
+    success: Schema.Struct({ id: ArtifactId, revision: RevisionNumber }),
+    error: Schema.Union([ArtifactNotFound, PublishRejected]),
+  }),
+  /** Publishes a new artifact or a revision whose files have all arrived. Until then, nothing changes for anyone. */
   Rpc.make("CompletePublish", {
     payload: { id: ArtifactId, revision: RevisionNumber },
     success: Artifact,

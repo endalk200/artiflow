@@ -24,18 +24,28 @@ const PAGE_SIZE = 50
 const UPLOAD_LIMIT_MILLIS = 24 * 60 * 60 * 1000
 const CLEAN_UP_BATCH = 100
 
-export interface NewArtifact {
-  readonly title: string
+interface Content {
   readonly entry: FilePath | null
   readonly files: ReadonlyArray<ArtifactFile>
+}
+
+export interface NewArtifact extends Content {
+  readonly title: string
   readonly source: Source
   readonly tags: ReadonlyArray<string>
 }
 
-export interface Revision {
+export interface NewRevision extends Content {
+  /** Replaces the title of the artifact. */
+  readonly title?: string
+  /** Added to the tags that the artifact has. */
+  readonly tags: ReadonlyArray<string>
+}
+
+/** A revision that has a number, and waits for its files. */
+interface Begun {
+  readonly id: ArtifactId
   readonly revision: RevisionNumber
-  readonly entry: FilePath | null
-  readonly files: ReadonlyArray<ArtifactFile>
 }
 
 type Failure = SqlError.SqlError | StorageError | Schema.SchemaError
@@ -64,6 +74,10 @@ const SummaryRow = Schema.Struct({
 })
 const decodeSummaries = Schema.decodeUnknownEffect(Schema.Array(SummaryRow))
 const decodeIds = Schema.decodeUnknownEffect(Schema.Array(Schema.Struct({ id: ArtifactId })))
+const decodeNumbers = Schema.decodeUnknownEffect(
+  Schema.Array(Schema.Struct({ id: ArtifactId, number: RevisionNumber })),
+)
+const decodeTitles = Schema.decodeUnknownEffect(Schema.Array(Schema.Struct({ title: Schema.String })))
 const encodeFiles = Schema.encodeEffect(Schema.fromJsonString(Schema.Array(ArtifactFile)))
 
 const toArtifact = (id: ArtifactId, row: typeof RevisionRow.Type): Artifact => ({
@@ -109,7 +123,7 @@ const parseCursor = (cursor: string | null) => {
   return match === null ? undefined : { createdAt: Number(match[1]), id: match[2] }
 }
 
-const findProblem = (artifact: NewArtifact, maxFiles: number): string | undefined => {
+const findProblem = (artifact: Content, maxFiles: number): string | undefined => {
   if (artifact.files.length === 0) return "An artifact needs at least one file"
   if (artifact.files.length > maxFiles) {
     return `This artifact has ${artifact.files.length} files, but this Artiflow allows ${maxFiles}`
@@ -126,9 +140,12 @@ const findProblem = (artifact: NewArtifact, maxFiles: number): string | undefine
 export class Artifacts extends Context.Service<
   Artifacts,
   {
-    readonly begin: (
-      artifact: NewArtifact,
-    ) => Effect.Effect<{ readonly id: ArtifactId; readonly revision: RevisionNumber }, PublishRejected | Failure>
+    readonly begin: (artifact: NewArtifact) => Effect.Effect<Begun, PublishRejected | Failure>
+    /** Begins a revision of a published artifact. The artifact stays as it is until the revision is complete. */
+    readonly beginRevision: (
+      id: ArtifactId,
+      revision: NewRevision,
+    ) => Effect.Effect<Begun, ArtifactNotFound | PublishRejected | Failure>
     /** A file that was declared for a revision that is still being published. */
     readonly expectedFile: (
       id: ArtifactId,
@@ -143,7 +160,7 @@ export class Artifacts extends Context.Service<
     readonly get: (id: ArtifactId, revision?: RevisionNumber) => Effect.Effect<Artifact, ArtifactNotFound | Failure>
     readonly list: (filter: ArtifactFilter, cursor: string | null) => Effect.Effect<typeof ArtifactPage.Type, Failure>
     readonly remove: (id: ArtifactId) => Effect.Effect<void, ArtifactNotFound | Failure>
-    /** Removes uploads that were never completed, and files that deleted artifacts left behind. */
+    /** Removes artifacts and revisions that were never completed, and files that nothing refers to any more. */
     readonly cleanUp: Effect.Effect<void, Failure>
   }
 >()("@artiflow/web/Artifacts") {
@@ -196,6 +213,26 @@ export class Artifacts extends Context.Service<
           return { id, revision }
         })
 
+        const beginRevision = Effect.fn("Artifacts.beginRevision")(function* (id: ArtifactId, revision: NewRevision) {
+          const problem = findProblem(revision, options.maxFiles)
+          if (problem !== undefined) return yield* new PublishRejected({ reason: problem })
+          const now = yield* Clock.currentTimeMillis
+          const files = yield* encodeFiles(revision.files)
+          const totalSize = revision.files.reduce((total, file) => total + file.size, 0)
+          const [, begun] = yield* sql.batch([
+            sql`UPDATE artifact SET last_revision = last_revision + 1 WHERE id = ${id} AND current_revision IS NOT NULL`,
+            sql`
+              INSERT INTO revision
+                (artifact_id, number, entry, files, file_count, total_size, created_at, new_title, new_tags)
+              SELECT id, last_revision, ${revision.entry}, ${files}, ${revision.files.length}, ${totalSize}, ${now},
+                ${revision.title ?? null}, ${JSON.stringify(revision.tags)}
+              FROM artifact WHERE id = ${id} AND current_revision IS NOT NULL
+              RETURNING artifact_id AS id, number`,
+          ])
+          const [row] = yield* decodeNumbers(begun)
+          return row === undefined ? yield* new ArtifactNotFound({ id }) : { id, revision: row.number }
+        })
+
         const expectedFile = Effect.fn("Artifacts.expectedFile")(function* (
           id: ArtifactId,
           revision: RevisionNumber,
@@ -214,13 +251,24 @@ export class Artifacts extends Context.Service<
           const missing = row.files.filter((file) => sizes.get(file.path) !== file.size).map((file) => file.path)
           if (missing.length > 0) return yield* new UploadIncomplete({ missing })
           const now = yield* Clock.currentTimeMillis
-          const [, published] = yield* sql.batch([
-            sql`UPDATE revision SET published_at = ${now} WHERE artifact_id = ${id} AND number = ${revision}`,
-            sql`UPDATE artifact SET current_revision = ${revision} WHERE id = ${id} RETURNING id`,
+          const itself = sql`artifact_id = ${id} AND number = ${revision}`
+          const [published] = yield* sql.batch([
+            // A revision with a higher number can already be published. It stays the latest one and keeps its title.
+            sql`
+              UPDATE artifact SET
+                title = CASE WHEN current_revision > ${revision} THEN title
+                  ELSE coalesce((SELECT new_title FROM revision WHERE ${itself}), title) END,
+                current_revision = max(coalesce(current_revision, 0), ${revision})
+              WHERE id = ${id} AND EXISTS (SELECT 1 FROM revision WHERE ${itself})
+              RETURNING title`,
+            sql`
+              INSERT OR IGNORE INTO artifact_tag (artifact_id, tag)
+              SELECT artifact_id, value FROM revision, json_each(new_tags) WHERE ${itself}`,
+            sql`UPDATE revision SET published_at = ${now} WHERE ${itself}`,
           ])
-          // The artifact can have been deleted since it was read.
-          if (published.length === 0) return yield* new ArtifactNotFound({ id })
-          return toArtifact(id, row)
+          // The artifact or this revision can have been removed since it was read.
+          const [artifact] = yield* decodeTitles(published)
+          return artifact === undefined ? yield* new ArtifactNotFound({ id }) : toArtifact(id, { ...row, ...artifact })
         })
 
         const get = Effect.fn("Artifacts.get")(function* (id: ArtifactId, revision?: RevisionNumber) {
@@ -240,15 +288,15 @@ export class Artifacts extends Context.Service<
             ...(filter.tag === undefined
               ? []
               : [sql`EXISTS (SELECT 1 FROM artifact_tag t WHERE t.artifact_id = a.id AND t.tag = ${filter.tag})`]),
-            ...(after === undefined ? [] : [sql`(a.created_at, a.id) < (${after.createdAt}, ${after.id})`]),
+            ...(after === undefined ? [] : [sql`(r.created_at, r.artifact_id) < (${after.createdAt}, ${after.id})`]),
           ]
           const rows = yield* sql`
-            SELECT a.id, a.title, r.number AS revision, r.file_count, r.total_size, a.created_at,
+            SELECT a.id, a.title, r.number AS revision, r.file_count, r.total_size, r.created_at,
               a.repository, a.branch, a.directory,
               (SELECT json_group_array(t.tag) FROM artifact_tag t WHERE t.artifact_id = a.id) AS tags
             FROM artifact a JOIN revision r ON r.artifact_id = a.id AND r.number = a.current_revision
             WHERE ${sql.and(conditions)}
-            ORDER BY a.created_at DESC, a.id DESC
+            ORDER BY r.created_at DESC, r.artifact_id DESC
             LIMIT ${PAGE_SIZE + 1}`
           const artifacts = (yield* decodeSummaries(rows)).map(toSummary)
           const page = artifacts.slice(0, PAGE_SIZE)
@@ -267,7 +315,7 @@ export class Artifacts extends Context.Service<
           ])
           if (deleted.length === 0) return yield* new ArtifactNotFound({ id })
           yield* storage
-            .removeArtifact(id)
+            .remove(id)
             .pipe(Effect.catch((error) => Effect.logWarning("A later clean-up will remove the files", error)))
         })
 
@@ -284,22 +332,45 @@ export class Artifacts extends Context.Service<
             sql`INSERT OR IGNORE INTO file_removal (artifact_id, requested_at) SELECT id, ${now} FROM (${abandoned})`,
             sql`DELETE FROM artifact WHERE id IN (${abandoned})`,
           ])
+          // The same for revisions that were never completed, while their artifact stays as it is.
+          const abandonedRevisions = sql`
+            SELECT artifact_id, number FROM revision WHERE published_at IS NULL AND created_at < ${limit}
+            ORDER BY created_at LIMIT ${CLEAN_UP_BATCH}`
+          yield* sql.batch([
+            sql`
+              INSERT OR IGNORE INTO revision_file_removal (artifact_id, number, requested_at)
+              SELECT artifact_id, number, ${now} FROM (${abandonedRevisions})`,
+            sql`DELETE FROM revision WHERE (artifact_id, number) IN (${abandonedRevisions})`,
+          ])
           const due = yield* sql`
             SELECT artifact_id AS id FROM file_removal WHERE requested_at < ${limit}
             ORDER BY requested_at LIMIT ${CLEAN_UP_BATCH}`
+          const dueRevisions = yield* sql`
+            SELECT artifact_id AS id, number FROM revision_file_removal WHERE requested_at < ${limit}
+            ORDER BY requested_at LIMIT ${CLEAN_UP_BATCH}`
+          const removals = [
+            ...(yield* decodeIds(due)).map(({ id }) =>
+              storage.remove(id).pipe(Effect.andThen(sql`DELETE FROM file_removal WHERE artifact_id = ${id}`)),
+            ),
+            ...(yield* decodeNumbers(dueRevisions)).map(({ id, number }) =>
+              storage
+                .remove(id, number)
+                .pipe(
+                  Effect.andThen(
+                    sql`DELETE FROM revision_file_removal WHERE artifact_id = ${id} AND number = ${number}`,
+                  ),
+                ),
+            ),
+          ]
           yield* Effect.forEach(
-            yield* decodeIds(due),
-            ({ id }) =>
-              storage.removeArtifact(id).pipe(
-                Effect.andThen(sql`DELETE FROM file_removal WHERE artifact_id = ${id}`),
-                // One failure must not keep the others waiting. The request stays, so the next run tries again.
-                Effect.catch((error) => Effect.logWarning("Files could not be removed yet", error)),
-              ),
+            removals,
+            // One failure must not keep the others waiting. The request stays, so the next run tries again.
+            Effect.catch((error) => Effect.logWarning("Files could not be removed yet", error)),
             { discard: true },
           )
         }).pipe(Effect.withSpan("Artifacts.cleanUp"))
 
-        return Artifacts.of({ begin, expectedFile, complete, get, list, remove, cleanUp })
+        return Artifacts.of({ begin, beginRevision, expectedFile, complete, get, list, remove, cleanUp })
       }),
     )
 }

@@ -6,6 +6,7 @@ import {
   type FilePath,
   RPC_PATH,
   type RevisionNumber,
+  type Source,
   uploadPath,
 } from "@artiflow/contract"
 import { Effect, Layer, type Redacted } from "effect"
@@ -61,12 +62,21 @@ export interface LocalFile extends ArtifactFile {
   readonly location: string
 }
 
-export interface PublishInput {
-  readonly title: string
+interface Content {
   readonly entry: FilePath | null
   readonly files: ReadonlyArray<LocalFile>
-  readonly source: { readonly repository?: string; readonly branch?: string; readonly directory?: string }
   readonly tags: ReadonlyArray<string>
+}
+
+export interface NewArtifact extends Content {
+  readonly title: string
+  readonly source: Source
+}
+
+export interface NewRevision extends Content {
+  readonly id: ArtifactId
+  /** Replaces the title. Without it, the artifact keeps the title it has. */
+  readonly title?: string
 }
 
 const uploadFile = Effect.fnUntraced(function* (
@@ -93,14 +103,13 @@ const uploadFile = Effect.fnUntraced(function* (
   )
 })
 
-export const publish = Effect.fn("publish")(function* (input: PublishInput) {
+/** Publishes a new artifact, or a revision when the input names an artifact. */
+export const publish = Effect.fn("publish")(function* (input: NewArtifact | NewRevision) {
   const { server, token, client } = yield* connect
-  const target = yield* client
-    .BeginPublish({
-      ...input,
-      files: input.files.map(({ path, size, contentType }) => ({ path, size, contentType })),
-    })
-    .pipe(explainFailures(server))
+  const files = input.files.map(({ path, size, contentType }) => ({ path, size, contentType }))
+  const target = yield* (
+    "id" in input ? client.BeginRevision({ ...input, files }) : client.BeginPublish({ ...input, files })
+  ).pipe(explainFailures(server))
   yield* Effect.forEach(input.files, (file) => uploadFile(server, token, target, file), {
     concurrency: UPLOADS_AT_ONCE,
     discard: true,

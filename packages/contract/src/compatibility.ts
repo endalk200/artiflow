@@ -5,7 +5,7 @@
  * Raise it by one only when an older CLI or an older server would fail or do the wrong thing. Raising it makes everybody
  * update both sides.
  */
-export const COMPATIBILITY_NUMBER = 1
+export const COMPATIBILITY_NUMBER = 2
 
 /** Carries the number of the sender, in every request from a CLI and in every answer from the API. */
 export const COMPATIBILITY_HEADER = "artiflow-compatibility"

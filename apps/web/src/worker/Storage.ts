@@ -45,7 +45,8 @@ export class Storage extends Context.Service<
     readonly get: (address: FileAddress, range: R2Range | undefined) => Effect.Effect<R2ObjectBody | null, StorageError>
     /** The size of every stored file in a revision, by path. */
     readonly sizes: (id: ArtifactId, revision: RevisionNumber) => Effect.Effect<Map<string, number>, StorageError>
-    readonly removeArtifact: (id: ArtifactId) => Effect.Effect<void, StorageError>
+    /** Removes the files of a whole artifact, or of one of its revisions. */
+    readonly remove: (id: ArtifactId, revision?: RevisionNumber) => Effect.Effect<void, StorageError>
   }
 >()("@artiflow/web/Storage") {
   static readonly layer = (bucket: R2Bucket) =>
@@ -70,14 +71,15 @@ export class Storage extends Context.Service<
               (await listAll(bucket, prefix)).map((object) => [object.key.slice(prefix.length), object.size]),
             )
           }).pipe(Effect.withSpan("Storage.sizes")),
-        removeArtifact: (id) =>
+        remove: (id, revision) =>
           attempt("delete", async () => {
-            const keys = (await listAll(bucket, artifactPrefix(id))).map((object) => object.key)
+            const prefix = revision === undefined ? artifactPrefix(id) : revisionPrefix(id, revision)
+            const keys = (await listAll(bucket, prefix)).map((object) => object.key)
             // R2 deletes at most 1000 objects per call.
             for (let start = 0; start < keys.length; start += 1000) {
               await bucket.delete(keys.slice(start, start + 1000))
             }
-          }).pipe(Effect.withSpan("Storage.removeArtifact")),
+          }).pipe(Effect.withSpan("Storage.remove")),
       })
     })
 }

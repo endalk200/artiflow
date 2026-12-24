@@ -15,6 +15,7 @@ const HandlersLayer = ArtiflowRpcs.toLayer(
       GetSession: (_, { headers }) =>
         hideInternals(access.identify(headers)).pipe(Effect.map((caller) => ({ signedIn: caller !== "anyone" }))),
       BeginPublish: (artifact) => hideInternals(artifacts.begin(artifact)),
+      BeginRevision: ({ id, ...revision }) => hideInternals(artifacts.beginRevision(id, revision)),
       CompletePublish: ({ id, revision }) => hideInternals(artifacts.complete(id, revision)),
       ListArtifacts: ({ filter, cursor }) => hideInternals(artifacts.list(filter, cursor)),
       DeleteArtifact: ({ id }) => hideInternals(artifacts.remove(id)),

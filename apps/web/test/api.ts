@@ -168,9 +168,44 @@ export const publish = async (
       tags: details.tags ?? [],
     }),
   )
+  return finish(origin, headers, target, files)
+}
+
+/** Uploads the files of a revision or an artifact that has begun, and completes it. */
+export const finish = async (
+  origin: string,
+  headers: Credentials,
+  target: { readonly id: ArtifactId; readonly revision: RevisionNumber },
+  files: ReadonlyArray<TestFile>,
+) => {
   for (const file of files) {
     const response = await upload(origin, headers, target, file)
-    if (response.status !== 204) throw new Error(`Upload failed: ${response.status} ${await response.text()}`)
+    if (!response.ok) throw new Error(`Uploading ${file.path} failed: ${response.status}`)
   }
   return rpc(origin, headers, (client) => client.CompletePublish(target))
 }
+
+export const beginRevision = (
+  origin: string,
+  headers: Credentials,
+  id: ArtifactId,
+  files: ReadonlyArray<TestFile>,
+  details: { title?: string; tags?: ReadonlyArray<string> } = {},
+) =>
+  rpc(origin, headers, (client) =>
+    client.BeginRevision({
+      id,
+      entry: (files[0]?.path ?? null) as FilePath | null,
+      files: describeFiles(files),
+      tags: details.tags ?? [],
+      ...(details.title === undefined ? {} : { title: details.title }),
+    }),
+  )
+
+export const revise = async (
+  origin: string,
+  headers: Credentials,
+  id: ArtifactId,
+  files: ReadonlyArray<TestFile>,
+  details: { title?: string; tags?: ReadonlyArray<string> } = {},
+) => finish(origin, headers, await beginRevision(origin, headers, id, files, details), files)
