@@ -85,7 +85,9 @@ it.concurrent("goes from login to a published folder, a list, a delete and a log
   expect((await start(["list", "--tag", "other"])).out).toBe("No artifacts found")
 
   const unsure = await start(["delete", artifact.url])
-  expect([unsure.code, unsure.err]).toEqual([1, expect.stringContaining("--yes")])
+  // An agent has to be able to ask its owner about the right artifact.
+  expect([unsure.code, unsure.err]).toEqual([1, expect.stringMatching(/"Weekly report".*--yes/)])
+  expect((await fetch(artifact.contentUrl)).status).toBe(200)
   expect(await start(["delete", artifact.url, "--yes"])).toMatchObject({ code: 0 })
   expect((await fetch(artifact.contentUrl)).status).toBe(404)
 

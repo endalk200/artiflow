@@ -154,8 +154,10 @@ const remove = Command.make(
     const id = yield* parseArtifactReference(artifact)
     const { server, client } = yield* connect
     if (!yes) {
-      if (!process.stdin.isTTY) return yield* new CliFailure({ reason: "Add --yes to delete without a question" })
       const { title } = yield* client.GetArtifact({ id }).pipe(explainFailures(server))
+      if (!process.stdin.isTTY) {
+        return yield* new CliFailure({ reason: `Nothing was deleted. To delete "${title}" for good, add --yes` })
+      }
       const confirmed = yield* Prompt.run(
         Prompt.Confirm({ message: `Delete "${title}" for good? Its links will stop working.`, initial: false }),
       )
