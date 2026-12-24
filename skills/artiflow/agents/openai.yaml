@@ -1,0 +1,5 @@
+interface:
+  display_name: "Artiflow"
+  short_description: "Publish what you made and get a link"
+policy:
+  allow_implicit_invocation: true
