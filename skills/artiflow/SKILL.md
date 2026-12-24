@@ -1,0 +1,79 @@
+---
+name: artiflow
+description: Use when the user asks to publish or share something you made and get a link to it, asks to change or delete an artifact that is already published, or mentions Artiflow.
+compatibility: Requires Node.js 22.19 or later, network access, and the address of an Artiflow server.
+---
+
+# Artiflow
+
+Artiflow turns a file or a folder into an **artifact**: a page with a link that anyone can open. The user is the **owner** of the server it runs on. `artiflow <command> --help` describes every option.
+
+The owner decides what gets a link. Publish, revise, or delete when the owner asks for it. When a link would only be useful, offer it and wait for the answer.
+
+## 1. Connect
+
+Run `artiflow --version`, then `artiflow auth status`. The step is done when the version is 0.5.0 or later and the status says `Connected to <address>`. Otherwise:
+
+- **The CLI is missing or older.** Ask the owner whether you may run `npm install --global artiflow@latest`.
+- **The CLI is not connected.** Get the address of their Artiflow from the owner. Run `artiflow auth login <address>` in the background, so that you can read its output while it waits. It opens the owner's browser and prints a page and a code. Give both to the owner, and ask them to approve the CLI if the page shows the same code. The command ends by itself once they do, and the code expires after 10 minutes. The owner secret belongs only in that browser page.
+- **The CLI and the server do not fit together.** The message names the side to update. Ask before you update the CLI. Only the owner can update the server.
+
+## 2. Prepare the files
+
+When the owner names a file that a browser can show, publish it as it is. Otherwise, choose the form:
+
+- **HTML** for anything to read or use, such as a report, a plan, or a chart. Turn Markdown into HTML first, because Artiflow offers a Markdown file only as a download.
+- **An image, a video, a sound, or a PDF** as a single file.
+- **A folder** when a page needs its own files. It opens `index.html`, or the file that you name with `--entry`. Publish the build output, not the source code.
+
+HTML runs in a sandbox:
+
+- Cookies, `localStorage`, and other browser storage throw an error. Keep state in memory.
+- Scripts, styles, and data can come from the internet or from the artifact's own files.
+- Addresses of the artifact's own files must be relative, such as `assets/app.js`. An address that starts with `/` points outside the artifact.
+
+Give an HTML page a `<title>`, which becomes the title of the artifact.
+
+**Look for secrets in every file you are about to publish**: passwords, tokens, keys, internal addresses, and personal data. Include HTML comments and data that is embedded in scripts and source maps. In a folder, the CLI skips hidden files, `node_modules`, and symbolic links, and nothing else. When you find something, show the owner where it is and wait for a decision. When it is only in the material that you worked from, leave it out and tell the owner.
+
+## 3. Publish
+
+For a new artifact:
+
+```sh
+artiflow publish <path> --json
+```
+
+To change an artifact that is already published, publish a **revision** to its link or id. The link stays the same and shows the new content:
+
+```sh
+artiflow publish <path> --artifact <link> --json
+```
+
+Publish a revision when the owner wants a change to something that already has a link, including one from earlier in this conversation. Publish a new artifact for anything else. To find an older artifact, run `artiflow list --search <text> --json`. Ask the owner when more than one fits.
+
+A revision replaces all files, so publish the complete folder again. It keeps the title and the tags. Add `--title` only to rename the artifact. Anyone who has the link can still open the earlier revisions, so tell the owner when a correction matters for that reason.
+
+The CLI records the repository, the branch, and the folder name for the owner's own list. Visitors never see them.
+
+## 4. Report the link
+
+Give the owner `url` from the JSON output. It opens the artifact with its title and date. Add `contentUrl` when the owner wants to embed the artifact, because it shows the content alone. It is `null` for a folder that has no page to open.
+
+The first time that you publish for the owner in a conversation, say that anyone who has the link can open it. If the address is `localhost` or on a private network, say instead who can reach it.
+
+## When something leaked
+
+**A revision cannot hide a leak**, because every earlier revision stays available to anyone who has the link. As soon as you notice that a published artifact contains a secret or private data:
+
+1. Tell the owner what leaked and in which artifact. Recommend that they replace a leaked password, token, or key, because someone may have copied it.
+2. Offer to delete the artifact, and follow the steps below.
+3. Publish the corrected files as a new artifact if the owner still wants a link.
+
+## Delete an artifact
+
+Deletion is permanent. It removes every revision, and all links stop working.
+
+1. Run `artiflow delete <link>`. Without `--yes`, it deletes nothing, names the artifact, and exits with an error.
+2. Tell the owner that exact title, and ask whether to delete it.
+3. After a clear yes, run `artiflow delete <link> --yes`.
