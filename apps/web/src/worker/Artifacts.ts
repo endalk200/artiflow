@@ -332,9 +332,10 @@ export class Artifacts extends Context.Service<
             sql`INSERT OR IGNORE INTO file_removal (artifact_id, requested_at) SELECT id, ${now} FROM (${abandoned})`,
             sql`DELETE FROM artifact WHERE id IN (${abandoned})`,
           ])
-          // The same for revisions that were never completed, while their artifact stays as it is.
+          // The same for later revisions that were never completed, while their artifact stays as it is.
           const abandonedRevisions = sql`
-            SELECT artifact_id, number FROM revision WHERE published_at IS NULL AND created_at < ${limit}
+            SELECT artifact_id, number FROM revision
+            WHERE number > 1 AND published_at IS NULL AND created_at < ${limit}
             ORDER BY created_at LIMIT ${CLEAN_UP_BATCH}`
           yield* sql.batch([
             sql`

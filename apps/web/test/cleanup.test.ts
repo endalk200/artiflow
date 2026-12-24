@@ -91,10 +91,13 @@ it.concurrent("the scheduled clean-up removes abandoned revisions, and never reu
   await worker.sql(`UPDATE revision SET created_at = 0 WHERE artifact_id = '${id}'`)
 
   await worker.runSchedule()
-  await late.finish()
+  expect(await late.finish()).toBe(204)
   await expect(rpc(origin, owner, (client) => client.CompletePublish(abandoned))).rejects.toMatchObject({
     _tag: "ArtifactNotFound",
   })
+  const files = ["1/a.txt", "2/a.txt", "2/late.txt", "3/a.txt"].map((path) => `artifacts/${id}/${path}`)
+  const stored = () => Promise.all(files.map(worker.hasStoredFile))
+  expect(await stored()).toEqual([true, true, true, false])
   // The next revision must not find the files that the abandoned one left behind.
   expect(await revise(origin, owner, id, [text("a.txt", "new")])).toMatchObject({ revision: 3 })
   expect(await (await fetch(`${origin}/c/${id}/`)).text()).toBe("new")
@@ -102,8 +105,7 @@ it.concurrent("the scheduled clean-up removes abandoned revisions, and never reu
   // A day later, no upload can be running any more.
   await worker.sql(`UPDATE revision_file_removal SET requested_at = 0 WHERE artifact_id = '${id}'`)
   await worker.runSchedule()
-  const stored = ["1/a.txt", "2/a.txt", "2/late.txt", "3/a.txt"].map((path) => `artifacts/${id}/${path}`)
-  expect(await Promise.all(stored.map(worker.hasStoredFile))).toEqual([true, false, false, true])
+  expect(await stored()).toEqual([true, false, false, true])
   expect(await worker.sql(`SELECT * FROM revision_file_removal`)).toMatchObject([{ results: [] }])
 })
 

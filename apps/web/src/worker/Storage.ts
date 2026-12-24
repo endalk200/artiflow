@@ -1,4 +1,4 @@
-import type { R2Bucket, R2ObjectBody, R2Range } from "@cloudflare/workers-types"
+import type { R2Bucket, R2ObjectBody, R2Objects, R2Range } from "@cloudflare/workers-types"
 import type { ArtifactFile, ArtifactId, FilePath, RevisionNumber } from "@artiflow/contract"
 import { Context, Effect, Layer, Schema } from "effect"
 
@@ -74,11 +74,13 @@ export class Storage extends Context.Service<
         remove: (id, revision) =>
           attempt("delete", async () => {
             const prefix = revision === undefined ? artifactPrefix(id) : revisionPrefix(id, revision)
-            const keys = (await listAll(bucket, prefix)).map((object) => object.key)
-            // R2 deletes at most 1000 objects per call.
-            for (let start = 0; start < keys.length; start += 1000) {
-              await bucket.delete(keys.slice(start, start + 1000))
-            }
+            // R2 lists and deletes at most 1000 objects per call. Each page is deleted before the next one is listed, so
+            // that an attempt that is cut short still leaves less for the next one.
+            let page: R2Objects
+            do {
+              page = await bucket.list({ prefix })
+              if (page.objects.length > 0) await bucket.delete(page.objects.map((object) => object.key))
+            } while (page.truncated)
           }).pipe(Effect.withSpan("Storage.remove")),
       })
     })

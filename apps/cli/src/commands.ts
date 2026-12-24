@@ -27,7 +27,9 @@ const publish = Command.make(
     path: Argument.String("path").pipe(Argument.withDescription("The file or folder to publish")),
     artifact: Flag.String("artifact").pipe(
       Flag.withAlias("a"),
-      Flag.withDescription("The id or link of an artifact to revise. Its links stay the same and show the new content"),
+      Flag.withDescription(
+        "The id or link of an artifact to revise. Its link stays the same and shows the new content",
+      ),
       Flag.optional,
     ),
     title: Flag.String("title").pipe(

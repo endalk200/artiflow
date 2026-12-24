@@ -73,7 +73,7 @@ bun run artiflow publish report.html
 
 A folder opens its `index.html`. To open a different file, add `--entry`. Inside a folder, the CLI skips hidden files, `node_modules`, and symbolic links. Run `bun run artiflow --help` to see every command.
 
-To correct an artifact that you have already shared, publish a revision. Its links stay the same and show the new content. The title, tags, and source stay too, unless you add `--title` or `--tag`.
+To correct an artifact that you have already shared, publish a revision. Both links that you shared then show the new content. The title, tags, and source stay the same. To replace the title, add `--title`. To add a tag, add `--tag`.
 
 ```sh
 bun run artiflow publish report.html --artifact https://artiflow.example.com/a/STAjsfv4nTAogDL36YoI3jAe
@@ -84,7 +84,7 @@ In CI, where no browser is available, set `ARTIFLOW_URL` and `ARTIFLOW_TOKEN`. T
 ## Know who can see what
 
 - Anyone who has a link can open the artifact. If a link leaks, delete the artifact.
-- Anyone who has a link can also open every earlier revision, by adding its number to the content link, such as `@1`. A revision therefore cannot hide a secret that you published by mistake. Delete the artifact, and publish a new one.
+- Anyone who has a link can also open every earlier revision, by adding its number to the content link, such as `/c/STAjsfv4nTAogDL36YoI3jAe@1/`. A revision therefore cannot hide a secret that you published by mistake. Delete the artifact, and publish a new one.
 - Only you can see the list of artifacts, their tags, and the repository, branch, and folder they came from. To leave the last three out, publish with `--no-source`.
 - HTML artifacts run in a browser sandbox, away from your Artiflow session. They can load libraries and call APIs, but they cannot use cookies or `localStorage`.
 - A CLI token can publish, list, and delete. You can cancel each token on the **CLI tokens** page.
