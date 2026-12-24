@@ -1,7 +1,7 @@
 import { mkdir } from "node:fs/promises"
 import { type Browser, type BrowserContext, chromium, type Page } from "playwright-core"
 import { afterAll, beforeAll, it } from "vitest"
-import { connectCli, publish, requestDeviceCode, signIn, type Credentials } from "./api.ts"
+import { connectCli, publish, requestDeviceCode, revise, signIn, type Credentials } from "./api.ts"
 import { OWNER_SECRET, startWorker } from "./startWorker.ts"
 
 let origin: string
@@ -111,6 +111,22 @@ it.concurrent("runs modules, styles and data that belong to the artifact", async
   await expect.poll(() => out.textContent()).toBe("answer 42")
   expect(await out.evaluate((element) => getComputedStyle(element).color)).toBe("rgb(1, 2, 3)")
   expect(problems).toEqual([])
+  await context.close()
+})
+
+it.concurrent("keeps showing one revision while a newer one is published", async ({ expect }) => {
+  const page = (path: string, body: string) => ({ path, contentType: "text/html; charset=utf-8", body })
+  const files = [page("a.html", "<h1>First a</h1>"), page("b.html", "<h1>First b</h1>")]
+  const { id } = await publish(origin, owner, files, { entry: null })
+  const context = await chrome.newContext()
+  const opened = await open(context, `/a/${id}`)
+  await opened.page.frameLocator("iframe").getByRole("heading", { name: "First a" }).waitFor()
+  await revise(origin, owner, id, [page("a.html", "<h1>Second a</h1>")])
+  await opened.page.getByRole("button", { name: "b.html" }).click()
+  await opened.page.frameLocator("iframe").getByRole("heading", { name: "First b" }).waitFor()
+  await opened.page.reload()
+  await opened.page.frameLocator("iframe").getByRole("heading", { name: "Second a" }).waitFor()
+  expect(opened.problems).toEqual([])
   await context.close()
 })
 
