@@ -12,10 +12,17 @@ on:
 permissions:
   contents: read
 
-# A release that has started must finish.
+# A release that has started must finish, and the next ones wait for it. Without the queue, GitHub would cancel a waiting
+# release when another one arrives.
 concurrency:
   group: ${{ github.workflow }}
   cancel-in-progress: false
+  queue: max
+
+# Named explicitly, because only then does GitHub also stop at a failure inside a pipe.
+defaults:
+  run:
+    shell: bash
 
 jobs:
   # Runs code from dependencies, so it must never get access to npm.
@@ -48,11 +55,16 @@ jobs:
           echo "Version $version, new: $is_new" >> "$GITHUB_STEP_SUMMARY"
           echo "version=$version" >> "$GITHUB_OUTPUT"
           echo "is-new=$is_new" >> "$GITHUB_OUTPUT"
-      - name: Check that the tag is free
+      - name: Check the changelog and the tag
         if: steps.version.outputs.is-new == 'true'
         env:
+          VERSION: ${{ steps.version.outputs.version }}
           TAG: v${{ steps.version.outputs.version }}
         run: |
+          if ! grep --quiet --line-regexp --fixed-strings "## $VERSION" apps/cli/CHANGELOG.md; then
+            echo "::error::apps/cli/CHANGELOG.md has no section for $VERSION"
+            exit 1
+          fi
           target="$(git ls-remote origin "refs/tags/$TAG" | cut -f1)"
           if [[ -n "$target" && "$target" != "$GITHUB_SHA" ]]; then
             echo "::error::$TAG already belongs to $target. Release a higher version instead."
@@ -91,7 +103,8 @@ jobs:
           name: package
           path: release/artiflow-${{ steps.version.outputs.version }}.tgz
           if-no-files-found: error
-          retention-days: 7
+          # Long enough for the approval to wait.
+          retention-days: 30
 
   # The only job that can identify itself to npm. It runs nothing from this repository or its dependencies.
   stage:
@@ -105,22 +118,45 @@ jobs:
     permissions:
       id-token: write
     env:
-      PACKAGE: artiflow-${{ needs.package.outputs.version }}.tgz
+      VERSION: ${{ needs.package.outputs.version }}
+      PACKAGE: ${{ github.workspace }}/release/artiflow-${{ needs.package.outputs.version }}.tgz
     steps:
       - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
         with:
           name: package
-      - name: Check that this is the package that was tested
+          path: release
+      # npm reads settings from the folder it runs in and from publishConfig inside the package. Either could send this
+      # job's identity to another server, so nothing that the first job made may contain any.
+      - name: Check the package without trusting the job that made it
         env:
           SHA256: ${{ needs.package.outputs.sha256 }}
-        run: echo "$SHA256  $PACKAGE" | sha256sum --check --strict
+        run: |
+          expect() {
+            if [[ "$2" != "$3" ]]; then
+              echo "::error::$1 should be: $3"
+              echo "but found: $2"
+              exit 1
+            fi
+          }
+          expect "The downloaded files" "$(find release -mindepth 1)" "release/artiflow-$VERSION.tgz"
+          echo "$SHA256  $PACKAGE" | sha256sum --check --strict
+          expect "The files in the package" "$(tar --list --gzip --file "$PACKAGE" | LC_ALL=C sort | xargs)" \
+            "package/LICENSE package/README.md package/dist/bin.js package/package.json"
+          expect "The name, version and publishConfig" \
+            "$(tar --extract --gzip --to-stdout --file "$PACKAGE" package/package.json | jq --compact-output '[.name, .version, .publishConfig]')" \
+            "[\"artiflow\",\"$VERSION\",null]"
       # Staging needs npm 11.15 or later. This version of Node.js comes with npm 11.21.3.
       - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
         with:
           node-version: 24.24.0
           registry-url: https://registry.npmjs.org
           package-manager-cache: false
-      - run: npm stage publish "./$PACKAGE" --access public --tag latest --provenance
+      # Without --tag, npm refuses to make an older version the latest one.
+      - name: Stage the package
+        run: |
+          mkdir "$RUNNER_TEMP/empty"
+          cd "$RUNNER_TEMP/empty"
+          npm stage publish "$PACKAGE" --access public --provenance
 
   github-release:
     name: Tag and draft the GitHub Release
@@ -153,5 +189,6 @@ jobs:
           # The notes are the section of the changelog that belongs to this version.
           gh api "repos/$GH_REPO/contents/apps/cli/CHANGELOG.md?ref=$GITHUB_SHA" --header "Accept: application/vnd.github.raw" |
             awk -v heading="## $VERSION" '$0 == heading { on = 1; next } /^## / { on = 0 } on' > notes.md
+          grep --quiet '[^[:space:]]' notes.md
           gh release create "$TAG" --draft --verify-tag --title "Artiflow $VERSION" --notes-file notes.md
           echo "Approve $VERSION on npm, and then publish the draft GitHub Release." >> "$GITHUB_STEP_SUMMARY"
