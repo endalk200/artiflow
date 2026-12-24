@@ -1,5 +1,5 @@
 <h1 align="center">
-  <img src="assets/brand/readme/banner-light.svg" alt="Artiflow — Your agent’s work, one link away." width="750">
+  <img src="assets/brand/readme/banner.svg" alt="Artiflow — Your agent’s work, one link away." width="750">
 </h1>
 
 <p align="center">
