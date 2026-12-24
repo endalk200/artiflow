@@ -3,6 +3,7 @@ import { Console, Effect, Redacted, Schema } from "effect"
 import { HttpClient, HttpClientRequest, HttpClientResponse } from "effect/http"
 import { ChildProcess, ChildProcessSpawner } from "effect/process"
 import { CliFailure } from "./CliFailure.ts"
+import { Compatibility } from "./Compatibility.ts"
 
 const DeviceCode = Schema.Struct({
   device_code: Schema.String,
@@ -37,8 +38,9 @@ export const deviceLogin = Effect.fn("deviceLogin")(function* (options: {
   readonly openBrowser: boolean
 }) {
   const http = yield* HttpClient.HttpClient
+  const compatibility = yield* Compatibility
   const clientId = `${CLI_CLIENT_PREFIX}${options.name}`
-  const unreachable = () => new CliFailure({ reason: `Could not reach an Artiflow at ${options.server}` })
+  const unreachable = () => compatibility.fail(options.server, `Could not reach an Artiflow at ${options.server}`)
   const post = (path: string, body: unknown) =>
     HttpClientRequest.post(`${options.server}/api/auth${path}`).pipe(
       HttpClientRequest.bodyJsonUnsafe(body),
@@ -46,7 +48,7 @@ export const deviceLogin = Effect.fn("deviceLogin")(function* (options: {
     )
 
   const code = yield* post("/device/code", { client_id: clientId }).pipe(
-    Effect.mapError(unreachable),
+    Effect.catch(unreachable),
     Effect.tap((response) =>
       response.status === 429
         ? Effect.fail(new CliFailure({ reason: "Too many attempts. Wait a minute, then try again." }))
@@ -55,8 +57,11 @@ export const deviceLogin = Effect.fn("deviceLogin")(function* (options: {
     Effect.flatMap((response) =>
       HttpClientResponse.filterStatusOk(response).pipe(
         Effect.flatMap(HttpClientResponse.schemaBodyJson(DeviceCode)),
-        Effect.mapError(
-          () => new CliFailure({ reason: `${options.server} answered, but not like an Artiflow (${response.status})` }),
+        Effect.catch(() =>
+          compatibility.fail(
+            options.server,
+            `${options.server} answered, but not like an Artiflow (${response.status})`,
+          ),
         ),
       ),
     ),
@@ -76,7 +81,7 @@ export const deviceLogin = Effect.fn("deviceLogin")(function* (options: {
         grant_type: "urn:ietf:params:oauth:grant-type:device_code",
         device_code: code.device_code,
         client_id: clientId,
-      }).pipe(Effect.flatMap(HttpClientResponse.schemaBodyJson(TokenAnswer)), Effect.mapError(unreachable))
+      }).pipe(Effect.flatMap(HttpClientResponse.schemaBodyJson(TokenAnswer)), Effect.catch(unreachable))
       if ("access_token" in answer) return Redacted.make(answer.access_token)
       if (answer.error === "slow_down") waitSeconds += 5
       else if (answer.error === "access_denied") {

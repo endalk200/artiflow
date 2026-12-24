@@ -5,10 +5,13 @@ import { Command } from "effect/cli"
 import { RpcSerialization } from "effect/rpc"
 import packageJson from "../package.json" with { type: "json" }
 import { artiflow } from "./commands.ts"
+import { Compatibility } from "./Compatibility.ts"
 import { Connections } from "./Connection.ts"
 
+const HttpLayer = Compatibility.layer.pipe(Layer.provide(NodeHttpClient.layerNodeHttp))
+
 const MainLayer = Connections.layer.pipe(
-  Layer.provideMerge(Layer.mergeAll(NodeServices.layer, NodeHttpClient.layerNodeHttp, RpcSerialization.layerJson)),
+  Layer.provideMerge(Layer.mergeAll(NodeServices.layer, HttpLayer, RpcSerialization.layerJson)),
 )
 
 artiflow.pipe(

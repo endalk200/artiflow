@@ -1,0 +1,964 @@
+{
+  "compatibilityNumber": 1,
+  "compatibilityHeader": "artiflow-compatibility",
+  "rpcPath": "/api/rpc/",
+  "uploadPath": "/api/uploads/aaaaaaaaaaaaaaaaaaaaaaaa/1/folder/a%20b.txt",
+  "cliClientPrefix": "artiflow-cli:",
+  "calls": {
+    "GetArtifact": {
+      "payload": {
+        "dialect": "draft-2020-12",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string",
+              "pattern": "^[0-9A-Za-z]{24}$"
+            }
+          },
+          "required": [
+            "id"
+          ],
+          "additionalProperties": true
+        },
+        "definitions": {}
+      },
+      "success": {
+        "dialect": "draft-2020-12",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string",
+              "pattern": "^[0-9A-Za-z]{24}$"
+            },
+            "title": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            },
+            "revision": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 9007199254740991
+            },
+            "entry": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "files": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "path": {
+                    "type": "string"
+                  },
+                  "size": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  "contentType": {
+                    "type": "string",
+                    "pattern": "^[\\w.+-]+\\/[\\w.+-]+(; charset=utf-8)?$"
+                  }
+                },
+                "required": [
+                  "path",
+                  "size",
+                  "contentType"
+                ],
+                "additionalProperties": true
+              }
+            },
+            "createdAt": {
+              "type": "number"
+            }
+          },
+          "required": [
+            "id",
+            "title",
+            "revision",
+            "entry",
+            "files",
+            "createdAt"
+          ],
+          "additionalProperties": true
+        },
+        "definitions": {}
+      },
+      "error": {
+        "dialect": "draft-2020-12",
+        "schema": {
+          "$ref": "#/$defs/ArtifactNotFoundEncoded"
+        },
+        "definitions": {
+          "ArtifactNotFoundEncoded": {
+            "type": "object",
+            "properties": {
+              "_tag": {
+                "type": "string",
+                "enum": [
+                  "ArtifactNotFound"
+                ]
+              },
+              "id": {
+                "type": "string",
+                "pattern": "^[0-9A-Za-z]{24}$"
+              }
+            },
+            "required": [
+              "_tag",
+              "id"
+            ],
+            "additionalProperties": true
+          }
+        }
+      },
+      "allowedBy": {}
+    },
+    "GetSession": {
+      "payload": {
+        "dialect": "draft-2020-12",
+        "schema": {
+          "type": "null"
+        },
+        "definitions": {}
+      },
+      "success": {
+        "dialect": "draft-2020-12",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "signedIn": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "signedIn"
+          ],
+          "additionalProperties": true
+        },
+        "definitions": {}
+      },
+      "error": {
+        "dialect": "draft-2020-12",
+        "schema": {
+          "not": {}
+        },
+        "definitions": {}
+      },
+      "allowedBy": {}
+    },
+    "BeginPublish": {
+      "payload": {
+        "dialect": "draft-2020-12",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "title": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            },
+            "entry": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "files": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "path": {
+                    "type": "string"
+                  },
+                  "size": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  "contentType": {
+                    "type": "string",
+                    "pattern": "^[\\w.+-]+\\/[\\w.+-]+(; charset=utf-8)?$"
+                  }
+                },
+                "required": [
+                  "path",
+                  "size",
+                  "contentType"
+                ],
+                "additionalProperties": true
+              }
+            },
+            "source": {
+              "type": "object",
+              "properties": {
+                "repository": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 300
+                },
+                "branch": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 300
+                },
+                "directory": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 300
+                }
+              },
+              "additionalProperties": true
+            },
+            "tags": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "pattern": "^[a-z0-9][a-z0-9._-]{0,49}$"
+              }
+            }
+          },
+          "required": [
+            "title",
+            "entry",
+            "files",
+            "source",
+            "tags"
+          ],
+          "additionalProperties": true
+        },
+        "definitions": {}
+      },
+      "success": {
+        "dialect": "draft-2020-12",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string",
+              "pattern": "^[0-9A-Za-z]{24}$"
+            },
+            "revision": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 9007199254740991
+            }
+          },
+          "required": [
+            "id",
+            "revision"
+          ],
+          "additionalProperties": true
+        },
+        "definitions": {}
+      },
+      "error": {
+        "dialect": "draft-2020-12",
+        "schema": {
+          "$ref": "#/$defs/PublishRejectedEncoded"
+        },
+        "definitions": {
+          "PublishRejectedEncoded": {
+            "type": "object",
+            "properties": {
+              "_tag": {
+                "type": "string",
+                "enum": [
+                  "PublishRejected"
+                ]
+              },
+              "reason": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "_tag",
+              "reason"
+            ],
+            "additionalProperties": true
+          }
+        }
+      },
+      "allowedBy": {
+        "@artiflow/contract/OwnerOnly": {
+          "dialect": "draft-2020-12",
+          "schema": {
+            "$ref": "#/$defs/UnauthorizedEncoded"
+          },
+          "definitions": {
+            "UnauthorizedEncoded": {
+              "type": "object",
+              "properties": {
+                "_tag": {
+                  "type": "string",
+                  "enum": [
+                    "Unauthorized"
+                  ]
+                }
+              },
+              "required": [
+                "_tag"
+              ],
+              "additionalProperties": true
+            }
+          }
+        }
+      }
+    },
+    "CompletePublish": {
+      "payload": {
+        "dialect": "draft-2020-12",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string",
+              "pattern": "^[0-9A-Za-z]{24}$"
+            },
+            "revision": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 9007199254740991
+            }
+          },
+          "required": [
+            "id",
+            "revision"
+          ],
+          "additionalProperties": true
+        },
+        "definitions": {}
+      },
+      "success": {
+        "dialect": "draft-2020-12",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string",
+              "pattern": "^[0-9A-Za-z]{24}$"
+            },
+            "title": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            },
+            "revision": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 9007199254740991
+            },
+            "entry": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "files": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "path": {
+                    "type": "string"
+                  },
+                  "size": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  "contentType": {
+                    "type": "string",
+                    "pattern": "^[\\w.+-]+\\/[\\w.+-]+(; charset=utf-8)?$"
+                  }
+                },
+                "required": [
+                  "path",
+                  "size",
+                  "contentType"
+                ],
+                "additionalProperties": true
+              }
+            },
+            "createdAt": {
+              "type": "number"
+            }
+          },
+          "required": [
+            "id",
+            "title",
+            "revision",
+            "entry",
+            "files",
+            "createdAt"
+          ],
+          "additionalProperties": true
+        },
+        "definitions": {}
+      },
+      "error": {
+        "dialect": "draft-2020-12",
+        "schema": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ArtifactNotFoundEncoded"
+            },
+            {
+              "$ref": "#/$defs/UploadIncompleteEncoded"
+            }
+          ]
+        },
+        "definitions": {
+          "ArtifactNotFoundEncoded": {
+            "type": "object",
+            "properties": {
+              "_tag": {
+                "type": "string",
+                "enum": [
+                  "ArtifactNotFound"
+                ]
+              },
+              "id": {
+                "type": "string",
+                "pattern": "^[0-9A-Za-z]{24}$"
+              }
+            },
+            "required": [
+              "_tag",
+              "id"
+            ],
+            "additionalProperties": true
+          },
+          "UploadIncompleteEncoded": {
+            "type": "object",
+            "properties": {
+              "_tag": {
+                "type": "string",
+                "enum": [
+                  "UploadIncomplete"
+                ]
+              },
+              "missing": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            },
+            "required": [
+              "_tag",
+              "missing"
+            ],
+            "additionalProperties": true
+          }
+        }
+      },
+      "allowedBy": {
+        "@artiflow/contract/OwnerOnly": {
+          "dialect": "draft-2020-12",
+          "schema": {
+            "$ref": "#/$defs/UnauthorizedEncoded"
+          },
+          "definitions": {
+            "UnauthorizedEncoded": {
+              "type": "object",
+              "properties": {
+                "_tag": {
+                  "type": "string",
+                  "enum": [
+                    "Unauthorized"
+                  ]
+                }
+              },
+              "required": [
+                "_tag"
+              ],
+              "additionalProperties": true
+            }
+          }
+        }
+      }
+    },
+    "ListArtifacts": {
+      "payload": {
+        "dialect": "draft-2020-12",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "filter": {
+              "type": "object",
+              "properties": {
+                "search": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 100
+                },
+                "tag": {
+                  "type": "string",
+                  "pattern": "^[a-z0-9][a-z0-9._-]{0,49}$"
+                },
+                "repository": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 300
+                },
+                "branch": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 300
+                },
+                "directory": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 300
+                }
+              },
+              "additionalProperties": true
+            },
+            "cursor": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": [
+            "filter",
+            "cursor"
+          ],
+          "additionalProperties": true
+        },
+        "definitions": {}
+      },
+      "success": {
+        "dialect": "draft-2020-12",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "artifacts": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "pattern": "^[0-9A-Za-z]{24}$"
+                  },
+                  "title": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 200
+                  },
+                  "revision": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 9007199254740991
+                  },
+                  "fileCount": {
+                    "type": "integer",
+                    "minimum": -9007199254740991,
+                    "maximum": 9007199254740991
+                  },
+                  "totalSize": {
+                    "type": "integer",
+                    "minimum": -9007199254740991,
+                    "maximum": 9007199254740991
+                  },
+                  "createdAt": {
+                    "type": "number"
+                  },
+                  "source": {
+                    "type": "object",
+                    "properties": {
+                      "repository": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 300
+                      },
+                      "branch": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 300
+                      },
+                      "directory": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 300
+                      }
+                    },
+                    "additionalProperties": true
+                  },
+                  "tags": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "pattern": "^[a-z0-9][a-z0-9._-]{0,49}$"
+                    }
+                  }
+                },
+                "required": [
+                  "id",
+                  "title",
+                  "revision",
+                  "fileCount",
+                  "totalSize",
+                  "createdAt",
+                  "source",
+                  "tags"
+                ],
+                "additionalProperties": true
+              }
+            },
+            "nextCursor": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": [
+            "artifacts",
+            "nextCursor"
+          ],
+          "additionalProperties": true
+        },
+        "definitions": {}
+      },
+      "error": {
+        "dialect": "draft-2020-12",
+        "schema": {
+          "not": {}
+        },
+        "definitions": {}
+      },
+      "allowedBy": {
+        "@artiflow/contract/OwnerOnly": {
+          "dialect": "draft-2020-12",
+          "schema": {
+            "$ref": "#/$defs/UnauthorizedEncoded"
+          },
+          "definitions": {
+            "UnauthorizedEncoded": {
+              "type": "object",
+              "properties": {
+                "_tag": {
+                  "type": "string",
+                  "enum": [
+                    "Unauthorized"
+                  ]
+                }
+              },
+              "required": [
+                "_tag"
+              ],
+              "additionalProperties": true
+            }
+          }
+        }
+      }
+    },
+    "DeleteArtifact": {
+      "payload": {
+        "dialect": "draft-2020-12",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string",
+              "pattern": "^[0-9A-Za-z]{24}$"
+            }
+          },
+          "required": [
+            "id"
+          ],
+          "additionalProperties": true
+        },
+        "definitions": {}
+      },
+      "success": {
+        "dialect": "draft-2020-12",
+        "schema": {
+          "type": "null"
+        },
+        "definitions": {}
+      },
+      "error": {
+        "dialect": "draft-2020-12",
+        "schema": {
+          "$ref": "#/$defs/ArtifactNotFoundEncoded"
+        },
+        "definitions": {
+          "ArtifactNotFoundEncoded": {
+            "type": "object",
+            "properties": {
+              "_tag": {
+                "type": "string",
+                "enum": [
+                  "ArtifactNotFound"
+                ]
+              },
+              "id": {
+                "type": "string",
+                "pattern": "^[0-9A-Za-z]{24}$"
+              }
+            },
+            "required": [
+              "_tag",
+              "id"
+            ],
+            "additionalProperties": true
+          }
+        }
+      },
+      "allowedBy": {
+        "@artiflow/contract/OwnerOnly": {
+          "dialect": "draft-2020-12",
+          "schema": {
+            "$ref": "#/$defs/UnauthorizedEncoded"
+          },
+          "definitions": {
+            "UnauthorizedEncoded": {
+              "type": "object",
+              "properties": {
+                "_tag": {
+                  "type": "string",
+                  "enum": [
+                    "Unauthorized"
+                  ]
+                }
+              },
+              "required": [
+                "_tag"
+              ],
+              "additionalProperties": true
+            }
+          }
+        }
+      }
+    },
+    "CancelOwnCliToken": {
+      "payload": {
+        "dialect": "draft-2020-12",
+        "schema": {
+          "type": "null"
+        },
+        "definitions": {}
+      },
+      "success": {
+        "dialect": "draft-2020-12",
+        "schema": {
+          "type": "null"
+        },
+        "definitions": {}
+      },
+      "error": {
+        "dialect": "draft-2020-12",
+        "schema": {
+          "not": {}
+        },
+        "definitions": {}
+      },
+      "allowedBy": {
+        "@artiflow/contract/OwnerOnly": {
+          "dialect": "draft-2020-12",
+          "schema": {
+            "$ref": "#/$defs/UnauthorizedEncoded"
+          },
+          "definitions": {
+            "UnauthorizedEncoded": {
+              "type": "object",
+              "properties": {
+                "_tag": {
+                  "type": "string",
+                  "enum": [
+                    "Unauthorized"
+                  ]
+                }
+              },
+              "required": [
+                "_tag"
+              ],
+              "additionalProperties": true
+            }
+          }
+        }
+      }
+    },
+    "ListCliTokens": {
+      "payload": {
+        "dialect": "draft-2020-12",
+        "schema": {
+          "type": "null"
+        },
+        "definitions": {}
+      },
+      "success": {
+        "dialect": "draft-2020-12",
+        "schema": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "name": {
+                "type": "string"
+              },
+              "createdAt": {
+                "type": "number"
+              },
+              "expiresAt": {
+                "type": "number"
+              }
+            },
+            "required": [
+              "id",
+              "name",
+              "createdAt",
+              "expiresAt"
+            ],
+            "additionalProperties": true
+          }
+        },
+        "definitions": {}
+      },
+      "error": {
+        "dialect": "draft-2020-12",
+        "schema": {
+          "not": {}
+        },
+        "definitions": {}
+      },
+      "allowedBy": {
+        "@artiflow/contract/OwnerBrowserOnly": {
+          "dialect": "draft-2020-12",
+          "schema": {
+            "$ref": "#/$defs/UnauthorizedEncoded"
+          },
+          "definitions": {
+            "UnauthorizedEncoded": {
+              "type": "object",
+              "properties": {
+                "_tag": {
+                  "type": "string",
+                  "enum": [
+                    "Unauthorized"
+                  ]
+                }
+              },
+              "required": [
+                "_tag"
+              ],
+              "additionalProperties": true
+            }
+          }
+        }
+      }
+    },
+    "CancelCliToken": {
+      "payload": {
+        "dialect": "draft-2020-12",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "id"
+          ],
+          "additionalProperties": true
+        },
+        "definitions": {}
+      },
+      "success": {
+        "dialect": "draft-2020-12",
+        "schema": {
+          "type": "null"
+        },
+        "definitions": {}
+      },
+      "error": {
+        "dialect": "draft-2020-12",
+        "schema": {
+          "$ref": "#/$defs/CliTokenNotFoundEncoded"
+        },
+        "definitions": {
+          "CliTokenNotFoundEncoded": {
+            "type": "object",
+            "properties": {
+              "_tag": {
+                "type": "string",
+                "enum": [
+                  "CliTokenNotFound"
+                ]
+              },
+              "id": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "_tag",
+              "id"
+            ],
+            "additionalProperties": true
+          }
+        }
+      },
+      "allowedBy": {
+        "@artiflow/contract/OwnerBrowserOnly": {
+          "dialect": "draft-2020-12",
+          "schema": {
+            "$ref": "#/$defs/UnauthorizedEncoded"
+          },
+          "definitions": {
+            "UnauthorizedEncoded": {
+              "type": "object",
+              "properties": {
+                "_tag": {
+                  "type": "string",
+                  "enum": [
+                    "Unauthorized"
+                  ]
+                }
+              },
+              "required": [
+                "_tag"
+              ],
+              "additionalProperties": true
+            }
+          }
+        }
+      }
+    }
+  }
+}
