@@ -1,10 +1,21 @@
 import type { CliToken } from "@artiflow/contract"
 import { useAtom, useAtomValue } from "@effect/atom-react"
 import { AsyncResult } from "effect/reactivity"
+import { SquareTerminal } from "lucide-react"
 import { useState } from "react"
 import { cancelCliTokenAtom, cancelCliTokenKeys, cliTokensAtom } from "../api.ts"
-import { Button, ConfirmDialog, ErrorText } from "../components.tsx"
-import { formatDate } from "../format.ts"
+import {
+  Button,
+  columnHeadingClass,
+  Commands,
+  ConfirmDialog,
+  ErrorText,
+  LoadingRows,
+  PageHeader,
+} from "../components.tsx"
+import { daysUntil, formatCount, formatDate } from "../format.ts"
+
+const columnsClass = "grid items-center gap-x-6 @2xl:grid-cols-[minmax(0,1fr)_8rem_13rem_4.5rem]"
 
 function CancelDialog({ token, onClose }: { readonly token: CliToken; readonly onClose: () => void }) {
   const [result, cancel] = useAtom(cancelCliTokenAtom, { mode: "promiseExit" })
@@ -29,42 +40,69 @@ function CancelDialog({ token, onClose }: { readonly token: CliToken; readonly o
   )
 }
 
+/** A CLI has to connect again when its token expires, so the last two weeks stand out. */
+const EXPIRES_SOON_DAYS = 14
+
+function TokenRow({ token, onCancel }: { readonly token: CliToken; readonly onCancel: () => void }) {
+  const days = daysUntil(token.expiresAt)
+  const soon = days <= EXPIRES_SOON_DAYS
+  return (
+    <li className={`${columnsClass} relative gap-y-1 py-3.5 @max-2xl:pr-20`}>
+      <p className="flex min-w-0 items-center gap-2.5 text-sm font-medium">
+        <SquareTerminal className="size-4 shrink-0 text-muted" aria-hidden="true" />
+        <span className="min-w-0 break-words">{token.name}</span>
+      </p>
+      <p className="text-[13px] text-muted">
+        <span className="@2xl:hidden">Connected </span>
+        {formatDate(token.createdAt)}
+      </p>
+      <p className={`text-[13px] ${soon ? "text-warning" : "text-muted"}`}>
+        <span className="@2xl:hidden">Expires </span>
+        {formatDate(token.expiresAt)}
+        {soon && `, in ${formatCount(days, "day")}`}
+      </p>
+      <div className="text-right @max-2xl:absolute @max-2xl:top-3 @max-2xl:right-0">
+        <Button onClick={onCancel} aria-label={`Cancel token of ${token.name}`}>
+          Cancel
+        </Button>
+      </div>
+    </li>
+  )
+}
+
 export function TokensPage() {
   const tokens = useAtomValue(cliTokensAtom)
   const [cancelling, setCancelling] = useState<CliToken>()
   return (
     <>
-      <h1 className="text-2xl font-semibold">CLI tokens</h1>
-      <p className="mt-1 mb-6 text-muted">
-        Each connected CLI has its own token. Cancel one if you stop using or trusting it.
-      </p>
+      <PageHeader
+        title="CLI tokens"
+        description="Each connected CLI has its own token. Cancel one if you stop using or trusting it."
+      />
       {AsyncResult.builder(tokens)
-        .onInitial(() => <p className="py-12 text-center text-muted">Loading…</p>)
+        .onInitial(() => <LoadingRows />)
         .onSuccess((list) =>
           list.length === 0 ? (
-            <p className="rounded-xl border border-line bg-surface p-4 text-sm text-muted">
-              No CLI is connected. Run <code className="text-ink">artiflow auth login {location.origin}</code>
-            </p>
+            <div className="border-t border-line pt-7">
+              <h2 className="font-semibold tracking-tight">No CLI is connected</h2>
+              <p className="mt-1 mb-4 text-sm text-muted">Run this in a terminal to connect one:</p>
+              <div className="max-w-xl">
+                <Commands lines={[`artiflow auth login ${location.origin}`]} />
+              </div>
+            </div>
           ) : (
-            <ul className="divide-y divide-line rounded-xl border border-line bg-surface">
-              {list.map((token) => (
-                <li key={token.id} className="flex items-center gap-3 px-4 py-3.5">
-                  <div className="min-w-0 flex-1">
-                    <p className="font-medium break-words">{token.name}</p>
-                    <p className="text-sm text-muted">
-                      Connected {formatDate(token.createdAt)}, expires {formatDate(token.expiresAt)}
-                    </p>
-                  </div>
-                  <Button
-                    kind="danger"
-                    onClick={() => setCancelling(token)}
-                    aria-label={`Cancel token of ${token.name}`}
-                  >
-                    Cancel
-                  </Button>
-                </li>
-              ))}
-            </ul>
+            <>
+              <div className={`${columnsClass} ${columnHeadingClass} @max-2xl:hidden`} aria-hidden="true">
+                <span>Name</span>
+                <span>Connected</span>
+                <span>Expires</span>
+              </div>
+              <ul className="divide-y divide-line border-b border-line @max-2xl:border-t">
+                {list.map((token) => (
+                  <TokenRow key={token.id} token={token} onCancel={() => setCancelling(token)} />
+                ))}
+              </ul>
+            </>
           ),
         )
         .orElse(() => (

@@ -3,9 +3,10 @@ import { useAtomValue } from "@effect/atom-react"
 import { useParams } from "@tanstack/react-router"
 import { Option } from "effect"
 import { AsyncResult } from "effect/reactivity"
+import { Download, ExternalLink, File, FileText, Image, type LucideIcon, Music, Video } from "lucide-react"
 import { useEffect, useState } from "react"
 import { Api } from "../api.ts"
-import { ButtonLink, CopyButton, HomeLink, Notice } from "../components.tsx"
+import { ButtonLink, CopyButton, FullPageNotice, HomeLink, Notice } from "../components.tsx"
 import { formatCount, formatDate, formatSize } from "../format.ts"
 
 type PreviewKind = "page" | "pdf" | "image" | "video" | "audio"
@@ -16,6 +17,14 @@ const previewKind = (contentType: string): PreviewKind | undefined => {
   if (type === "application/pdf") return "pdf"
   const group = type.split("/")[0]
   return group === "image" || group === "video" || group === "audio" ? group : undefined
+}
+
+const KIND_ICONS: Record<PreviewKind, LucideIcon> = {
+  page: FileText,
+  pdf: FileText,
+  image: Image,
+  video: Video,
+  audio: Music,
 }
 
 function Preview({ artifact, file }: { readonly artifact: Artifact; readonly file: ArtifactFile }) {
@@ -58,9 +67,13 @@ function Preview({ artifact, file }: { readonly artifact: Artifact; readonly fil
     case undefined:
       return (
         <Notice title="No preview for this file">
-          <a href={url} download={file.path.split("/").at(-1)} className="text-ink underline">
-            Download {file.path} ({formatSize(file.size)})
-          </a>
+          <p className="mb-5 break-all">
+            {file.path}, {formatSize(file.size)}
+          </p>
+          <ButtonLink href={url} download={file.path.split("/").at(-1)} aria-label={`Download ${file.path}`}>
+            <Download className="size-3.5" aria-hidden="true" />
+            Download
+          </ButtonLink>
         </Notice>
       )
   }
@@ -72,21 +85,29 @@ function FileList(props: {
   readonly onSelect: (file: ArtifactFile) => void
 }) {
   return (
-    <nav aria-label="Files" className="border-line max-md:border-b md:w-72 md:border-r">
-      <ul className="max-h-60 overflow-y-auto p-2 md:max-h-none">
-        {props.artifact.files.map((file) => (
-          <li key={file.path}>
-            <button
-              type="button"
-              aria-current={file === props.selected}
-              onClick={() => props.onSelect(file)}
-              className="flex w-full justify-between gap-3 rounded-md px-2.5 py-1.5 text-left text-sm hover:bg-tint aria-[current=true]:bg-tint"
-            >
-              <span className="break-all">{file.path}</span>
-              <span className="shrink-0 text-muted">{formatSize(file.size)}</span>
-            </button>
-          </li>
-        ))}
+    <nav aria-label="Files" className="flex flex-col max-md:border-b max-md:border-line md:w-72 md:shrink-0">
+      <h2 className="flex justify-between px-4 pt-3 pb-1.5 font-mono text-xs text-muted">
+        Files <span>{props.artifact.files.length}</span>
+      </h2>
+      <ul className="max-h-60 space-y-0.5 overflow-y-auto p-2 pt-0 md:max-h-none md:flex-1 md:basis-0">
+        {props.artifact.files.map((file) => {
+          const kind = previewKind(file.contentType)
+          const Icon = kind === undefined ? File : KIND_ICONS[kind]
+          return (
+            <li key={file.path}>
+              <button
+                type="button"
+                aria-current={file === props.selected}
+                onClick={() => props.onSelect(file)}
+                className="flex w-full items-start gap-2.5 rounded-md px-2 py-1.5 text-left text-[13px] text-muted transition-colors hover:text-ink aria-[current=true]:bg-raised aria-[current=true]:text-ink"
+              >
+                <Icon className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+                <span className="min-w-0 flex-1 break-all">{file.path}</span>
+                <span className="mt-px shrink-0 font-mono text-xs text-muted">{formatSize(file.size)}</span>
+              </button>
+            </li>
+          )
+        })}
       </ul>
     </nav>
   )
@@ -105,20 +126,22 @@ function ArtifactView({ artifact }: { readonly artifact: Artifact }) {
   }, [artifact.title])
   return (
     <div className="flex min-h-dvh flex-col">
-      <header className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-line bg-surface px-4 py-2.5">
+      <header className="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-2.5">
         <HomeLink />
-        <div className="min-w-0 flex-1 basis-52">
-          <h1 className="truncate font-medium" title={artifact.title}>
+        <span className="h-5 w-px bg-line-strong max-sm:hidden" aria-hidden="true" />
+        <div className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-3 max-sm:order-last max-sm:basis-full">
+          <h1 className="max-w-full truncate text-sm font-medium" title={artifact.title}>
             {artifact.title}
           </h1>
-          <p className="text-sm text-muted">
+          <p className="text-[13px] text-muted">
             {formatDate(artifact.createdAt)}, {formatCount(artifact.files.length, "file")}
           </p>
         </div>
-        <div className="flex gap-2">
+        <div className="flex gap-2 max-sm:ml-auto">
           <CopyButton text={location.href}>Copy link</CopyButton>
           {entry !== undefined && (
             <ButtonLink href={contentLinkPath(artifact.id)} target="_blank" rel="noopener">
+              <ExternalLink className="size-3.5" aria-hidden="true" />
               Open alone
             </ButtonLink>
           )}
@@ -126,7 +149,9 @@ function ArtifactView({ artifact }: { readonly artifact: Artifact }) {
       </header>
       <div className="flex flex-1 flex-col md:flex-row">
         {entry === undefined && <FileList artifact={artifact} selected={selected} onSelect={setSelected} />}
-        <main className="flex min-w-0 flex-1 flex-col">
+        <main
+          className={`flex min-w-0 flex-1 flex-col overflow-hidden border-line-strong bg-surface max-md:border-t md:mr-2 md:mb-2 md:rounded-lg md:border ${entry === undefined ? "" : "md:ml-2"}`}
+        >
           {selected !== undefined && <Preview key={selected.path} artifact={artifact} file={selected} />}
         </main>
       </div>
@@ -135,7 +160,9 @@ function ArtifactView({ artifact }: { readonly artifact: Artifact }) {
 }
 
 const missing = (
-  <Notice title="There is no artifact here">The link may be incomplete, or the owner deleted the artifact.</Notice>
+  <FullPageNotice title="There is no artifact here">
+    The link may be incomplete, or the owner deleted the artifact.
+  </FullPageNotice>
 )
 
 function LoadArtifact({ id }: { readonly id: ArtifactId }) {
@@ -144,7 +171,7 @@ function LoadArtifact({ id }: { readonly id: ArtifactId }) {
     .onInitial(() => null)
     .onSuccess((artifact) => <ArtifactView artifact={artifact} />)
     .onErrorTag("ArtifactNotFound", () => missing)
-    .orElse(() => <Notice title="Artiflow could not be reached">Reload the page to try again.</Notice>)
+    .orElse(() => <FullPageNotice title="Artiflow could not be reached">Reload the page to try again.</FullPageNotice>)
 }
 
 export function ArtifactPage() {

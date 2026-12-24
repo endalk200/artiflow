@@ -2,14 +2,33 @@ import { type ArtifactFilter, artifactLinkPath, type ArtifactSummary } from "@ar
 import { useAtom } from "@effect/atom-react"
 import { Link, useNavigate, useSearch } from "@tanstack/react-router"
 import { AsyncResult } from "effect/reactivity"
-import { type ReactNode, useEffect, useRef, useState } from "react"
+import { Folder, BookMarked, GitBranch, type LucideIcon, Search, Trash2, X } from "lucide-react"
+import { useEffect, useRef, useState } from "react"
 import { artifactsAtom, deleteArtifactAtom, deleteArtifactKeys } from "../api.ts"
-import { Button, ConfirmDialog, CopyButton, ErrorText, inputClass, Notice } from "../components.tsx"
-import { formatCount, formatDate, formatSize } from "../format.ts"
+import {
+  Button,
+  columnHeadingClass,
+  Commands,
+  ConfirmDialog,
+  CopyIconButton,
+  ErrorText,
+  IconButton,
+  inputClass,
+  LoadingRows,
+  Notice,
+  PageHeader,
+} from "../components.tsx"
+import { formatAge, formatCount, formatDateTime, formatSize } from "../format.ts"
 
 const FILTER_NAMES = { tag: "Tag", repository: "Repository", branch: "Branch", directory: "Folder" } as const
 type FilterName = keyof typeof FILTER_NAMES
 const FILTERS = ["tag", "repository", "branch", "directory"] as const satisfies ReadonlyArray<FilterName>
+
+const SOURCES = [
+  ["repository", BookMarked],
+  ["branch", GitBranch],
+  ["directory", Folder],
+] as const satisfies ReadonlyArray<readonly [FilterName, LucideIcon]>
 
 function FilterLink({ name, value }: { readonly name: FilterName; readonly value: string }) {
   return (
@@ -17,9 +36,11 @@ function FilterLink({ name, value }: { readonly name: FilterName; readonly value
       to="/"
       search={(previous) => ({ ...previous, [name]: value })}
       title={`Show only this ${FILTER_NAMES[name].toLowerCase()}`}
-      className={
-        name === "tag" ? "rounded bg-tint px-1.5 py-0.5 text-ink hover:underline" : "hover:text-ink hover:underline"
-      }
+      className={`relative z-10 min-w-0 transition-colors ${
+        name === "tag"
+          ? "rounded border border-line-strong px-1.5 text-xs leading-5 break-all text-muted hover:border-transparent hover:bg-tint hover:text-on-tint"
+          : "truncate hover:text-ink hover:underline"
+      }`}
     >
       {value}
     </Link>
@@ -51,48 +72,80 @@ function SearchBox({ value }: { readonly value: string }) {
     }, 250)
   }
   return (
-    <input
-      type="search"
-      aria-label="Search titles"
-      placeholder="Search titles"
-      maxLength={100}
-      value={text}
-      onChange={(event) => change(event.target.value)}
-      className={`${inputClass} sm:max-w-64`}
-    />
+    <div className="relative w-full sm:w-72">
+      <Search className="pointer-events-none absolute inset-y-0 left-3 my-auto size-4 text-muted" aria-hidden="true" />
+      <input
+        type="search"
+        aria-label="Search titles"
+        placeholder="Search titles"
+        maxLength={100}
+        value={text}
+        onChange={(event) => change(event.target.value)}
+        className={`${inputClass} pl-9`}
+      />
+    </div>
   )
 }
 
+const columnsClass = "grid gap-x-6 @4xl:grid-cols-[minmax(0,1fr)_minmax(0,17rem)_4.5rem_6.5rem_4.5rem]"
+
 function ArtifactRow({ artifact, onDelete }: { readonly artifact: ArtifactSummary; readonly onDelete: () => void }) {
-  const { source } = artifact
-  const details: Array<readonly [string, ReactNode]> = [
-    ["date", formatDate(artifact.createdAt)],
-    ["size", `${formatCount(artifact.fileCount, "file")}, ${formatSize(artifact.totalSize)}`],
-  ]
-  for (const name of ["repository", "branch", "directory"] as const) {
-    const value = source[name]
-    if (value !== undefined) details.push([name, <FilterLink key={name} name={name} value={value} />])
-  }
   return (
-    <li className="flex flex-col gap-3 px-4 py-3.5 sm:flex-row sm:items-center">
-      <div className="min-w-0 flex-1">
-        <Link to="/a/$id" params={{ id: artifact.id }} className="font-medium break-words hover:underline">
+    <li
+      className={`${columnsClass} relative gap-y-2 py-4 transition-colors before:absolute before:-inset-x-4 before:inset-y-0 before:-z-10 before:transition-colors hover:before:bg-raised/60 @max-4xl:pr-20`}
+    >
+      <div className="min-w-0">
+        {/* The link covers the row, so that a click anywhere on it opens the artifact. */}
+        <Link
+          to="/a/$id"
+          params={{ id: artifact.id }}
+          className="text-[15px] leading-5 font-medium tracking-[-0.005em] break-words after:absolute after:-inset-x-4 after:inset-y-0"
+        >
           {artifact.title}
         </Link>
-        <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm break-all text-muted">
-          {details.map(([key, value]) => (
-            <span key={key}>{value}</span>
-          ))}
-          {artifact.tags.map((tag) => (
-            <FilterLink key={tag} name="tag" value={tag} />
-          ))}
-        </div>
+        {artifact.tags.length > 0 && (
+          <div className="mt-2 flex flex-wrap gap-1.5">
+            {artifact.tags.map((tag) => (
+              <FilterLink key={tag} name="tag" value={tag} />
+            ))}
+          </div>
+        )}
       </div>
-      <div className="flex gap-2">
-        <CopyButton text={`${location.origin}${artifactLinkPath(artifact.id)}`}>Copy link</CopyButton>
-        <Button kind="danger" onClick={onDelete} aria-label={`Delete ${artifact.title}`}>
-          Delete
-        </Button>
+      <div className="flex min-w-0 flex-wrap content-start gap-x-4 gap-y-1 text-[13px] leading-5 text-muted empty:hidden @4xl:empty:block">
+        {SOURCES.map(([name, Icon]) => {
+          const value = artifact.source[name]
+          return (
+            value !== undefined && (
+              <span
+                key={name}
+                className={`flex max-w-full items-center gap-2 ${name === "repository" ? "@4xl:basis-full" : ""}`}
+              >
+                <Icon className="size-3.5 shrink-0" aria-hidden="true" />
+                <FilterLink name={name} value={value} />
+              </span>
+            )
+          )
+        })}
+      </div>
+      <div className="contents text-[13px] leading-5 text-muted @max-4xl:flex @max-4xl:gap-3">
+        <p>
+          <span className="font-mono text-xs leading-5 text-ink">{formatSize(artifact.totalSize)}</span>
+          <span className="@4xl:block @max-4xl:ml-3">{formatCount(artifact.fileCount, "file")}</span>
+        </p>
+        <time
+          dateTime={new Date(artifact.createdAt).toISOString()}
+          title={formatDateTime(artifact.createdAt)}
+          className="relative z-10 self-start justify-self-start"
+        >
+          {formatAge(artifact.createdAt)}
+        </time>
+      </div>
+      <div className="z-10 flex justify-end self-start @max-4xl:absolute @max-4xl:top-2 @max-4xl:right-0 @4xl:-my-1.5">
+        <CopyIconButton text={`${location.origin}${artifactLinkPath(artifact.id)}`} name="Copy link" />
+        <IconButton kind="danger" name={`Delete ${artifact.title}`} onClick={onDelete}>
+          <Trash2 className="size-4" aria-hidden="true" />
+          <span className="sr-only">Delete</span>
+        </IconButton>
       </div>
     </li>
   )
@@ -126,9 +179,9 @@ function EmptyList({ filtered }: { readonly filtered: boolean }) {
   return (
     <Notice title="Nothing published yet">
       <p>Connect the CLI, then publish a file or folder:</p>
-      <pre className="mt-4 overflow-x-auto rounded-lg border border-line bg-surface p-4 text-left text-sm text-ink">
-        {`artiflow auth login ${location.origin}\nartiflow publish report.html`}
-      </pre>
+      <div className="mt-5">
+        <Commands lines={[`artiflow auth login ${location.origin}`, "artiflow publish report.html"]} />
+      </div>
     </Notice>
   )
 }
@@ -139,19 +192,25 @@ function ArtifactList({ filter }: { readonly filter: ArtifactFilter }) {
   return (
     <>
       {AsyncResult.builder(result)
-        .onInitial(() => <p className="py-12 text-center text-muted">Loading…</p>)
+        .onInitial(() => <LoadingRows />)
         .onSuccess(({ items: pages }, { waiting }) => {
           const artifacts = pages.flatMap((page) => page.artifacts)
           if (artifacts.length === 0) return <EmptyList filtered={Object.keys(filter).length > 0} />
           return (
             <>
-              <ul className="divide-y divide-line rounded-xl border border-line bg-surface">
+              <div className={`${columnsClass} ${columnHeadingClass} @max-4xl:hidden`} aria-hidden="true">
+                <span>Artifact</span>
+                <span>Source</span>
+                <span>Size</span>
+                <span>Published</span>
+              </div>
+              <ul className="isolate divide-y divide-line border-b border-line @max-4xl:border-t">
                 {artifacts.map((artifact) => (
                   <ArtifactRow key={artifact.id} artifact={artifact} onDelete={() => setDeleting(artifact)} />
                 ))}
               </ul>
               {pages.at(-1)?.nextCursor !== null && (
-                <div className="mt-4 text-center">
+                <div className="mt-6 text-center">
                   <Button onClick={() => loadMore()} disabled={waiting}>
                     Show older artifacts
                   </Button>
@@ -173,23 +232,22 @@ export function ArtifactsPage() {
   const active = FILTERS.filter((name) => filter[name] !== undefined)
   return (
     <>
-      <div className="mb-4 flex flex-wrap items-center gap-3">
-        <h1 className="mr-auto text-2xl font-semibold">Artifacts</h1>
+      <PageHeader title="Artifacts" description="Everything you and your agents published, newest first.">
         <SearchBox value={filter.search ?? ""} />
-      </div>
+      </PageHeader>
       {active.length > 0 && (
-        <ul className="mb-4 flex flex-wrap gap-2 text-sm">
+        <ul className="-mt-2 mb-5 flex flex-wrap gap-2 text-[13px]">
           {active.map((name) => (
             <li key={name}>
               <Link
                 to="/"
                 search={({ [name]: _, ...others }) => others}
                 aria-label={`Remove filter: ${FILTER_NAMES[name]} ${filter[name]}`}
-                className="inline-flex items-center gap-2 rounded-full border border-line bg-surface px-3 py-1 hover:bg-tint"
+                className="inline-flex h-7 items-center gap-2 rounded-md bg-tint px-2.5 font-medium break-all text-on-tint hover:opacity-80"
               >
-                <span className="text-muted">{FILTER_NAMES[name]}</span>
+                <span className="font-normal opacity-75">{FILTER_NAMES[name]}</span>
                 {filter[name]}
-                <span aria-hidden="true">×</span>
+                <X className="size-3.5" aria-hidden="true" />
               </Link>
             </li>
           ))}

@@ -1,42 +1,77 @@
 @import "tailwindcss";
+@import "@fontsource-variable/instrument-sans";
+@import "@fontsource-variable/geist-mono";
 
 :root {
-  --page: #f6fbf9;
+  --page: #fcfbfa;
+  --rail: #f6f4f2;
   --surface: #ffffff;
-  --ink: #003f46;
-  --muted: #4b6c6e;
-  --line: #cfe3dd;
-  --accent: #003f46;
-  --on-accent: #effbf8;
-  --tint: #dff5ee;
-  --danger: #a4262c;
+  --raised: #eeebe8;
+  --ink: #1c1a19;
+  --muted: #67625d;
+  --line: #e8e4e0;
+  --line-strong: #d3cdc7;
+  --primary: #211f1e;
+  --on-primary: #fcfbfa;
+  --accent: #3f58a6;
+  --tint: #e6eaf6;
+  --on-tint: #2c4185;
+  --ok: #2f7d57;
+  --warning: #8f5b00;
+  --danger: #b3301f;
+  --danger-tint: #faeae6;
 }
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --page: #04191c;
-    --surface: #0a2529;
-    --ink: #e3f6f0;
-    --muted: #93b3b0;
-    --line: #1c4044;
-    --accent: #90f6df;
-    --on-accent: #003f46;
-    --tint: #12363a;
-    --danger: #ff9b9b;
+    --page: #181716;
+    --rail: #121110;
+    --surface: #1f1d1c;
+    --raised: #2a2725;
+    --ink: #f1eee8;
+    --muted: #a09c94;
+    --line: #2d2a28;
+    --line-strong: #423e3a;
+    --primary: #f1eee8;
+    --on-primary: #1a1918;
+    --accent: #a9bae8;
+    --tint: #272d3f;
+    --on-tint: #c6d2f5;
+    --ok: #86c9a0;
+    --warning: #e5b566;
+    --danger: #f29180;
+    --danger-tint: #3a211c;
   }
 }
 
 @theme inline {
   --color-page: var(--page);
+  --color-rail: var(--rail);
+  --color-primary: var(--primary);
+  --color-on-primary: var(--on-primary);
   --color-surface: var(--surface);
+  --color-raised: var(--raised);
   --color-ink: var(--ink);
   --color-muted: var(--muted);
   --color-line: var(--line);
+  --color-line-strong: var(--line-strong);
   --color-accent: var(--accent);
-  --color-on-accent: var(--on-accent);
   --color-tint: var(--tint);
+  --color-on-tint: var(--on-tint);
+  --color-ok: var(--ok);
+  --color-warning: var(--warning);
   --color-danger: var(--danger);
-  --font-sans: "Helvetica Neue", Helvetica, Arial, system-ui, sans-serif;
+  --color-danger-tint: var(--danger-tint);
+  --font-sans: "Instrument Sans Variable", system-ui, sans-serif;
+  --font-mono: "Geist Mono Variable", ui-monospace, monospace;
+  --animate-late: late 300ms ease-out 200ms both;
+
+  /* Content that loads quickly never shows its placeholder. */
+  @keyframes late {
+    from {
+      opacity: 0;
+    }
+  }
 }
 
 @layer base {
@@ -44,12 +79,32 @@
     @apply bg-page text-ink font-sans antialiased;
   }
   button {
-    @apply cursor-pointer disabled:cursor-default disabled:opacity-60;
+    @apply cursor-pointer disabled:cursor-default disabled:opacity-50;
   }
   :focus-visible {
     @apply outline-2 outline-offset-2 outline-accent;
   }
+  ::selection {
+    @apply bg-tint text-on-tint;
+  }
+  dialog {
+    transition:
+      opacity 150ms ease-out,
+      translate 150ms ease-out;
+    @starting-style {
+      opacity: 0;
+      translate: 0 0.5rem;
+    }
+  }
   dialog::backdrop {
-    background: rgb(0 25 28 / 0.55);
+    background: rgb(10 10 9 / 0.6);
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    ::before,
+    ::after {
+      animation: none !important;
+      transition: none !important;
+    }
   }
 }
