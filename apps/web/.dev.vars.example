@@ -1,0 +1,2 @@
+# The secret you type to sign in. Use at least 16 characters, for example the output of: openssl rand -base64 24
+ARTIFLOW_OWNER_SECRET=

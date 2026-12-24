@@ -1,0 +1,55 @@
+@import "tailwindcss";
+
+:root {
+  --page: #f6fbf9;
+  --surface: #ffffff;
+  --ink: #003f46;
+  --muted: #4b6c6e;
+  --line: #cfe3dd;
+  --accent: #003f46;
+  --on-accent: #effbf8;
+  --tint: #dff5ee;
+  --danger: #a4262c;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --page: #04191c;
+    --surface: #0a2529;
+    --ink: #e3f6f0;
+    --muted: #93b3b0;
+    --line: #1c4044;
+    --accent: #90f6df;
+    --on-accent: #003f46;
+    --tint: #12363a;
+    --danger: #ff9b9b;
+  }
+}
+
+@theme inline {
+  --color-page: var(--page);
+  --color-surface: var(--surface);
+  --color-ink: var(--ink);
+  --color-muted: var(--muted);
+  --color-line: var(--line);
+  --color-accent: var(--accent);
+  --color-on-accent: var(--on-accent);
+  --color-tint: var(--tint);
+  --color-danger: var(--danger);
+  --font-sans: "Helvetica Neue", Helvetica, Arial, system-ui, sans-serif;
+}
+
+@layer base {
+  body {
+    @apply bg-page text-ink font-sans antialiased;
+  }
+  button {
+    @apply cursor-pointer disabled:cursor-default disabled:opacity-60;
+  }
+  :focus-visible {
+    @apply outline-2 outline-offset-2 outline-accent;
+  }
+  dialog::backdrop {
+    background: rgb(0 25 28 / 0.55);
+  }
+}

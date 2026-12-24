@@ -1,0 +1,83 @@
+import type { R2Bucket, R2ObjectBody, R2Range } from "@cloudflare/workers-types"
+import type { ArtifactFile, ArtifactId, FilePath, RevisionNumber } from "@artiflow/contract"
+import { Context, Effect, Layer, Schema } from "effect"
+
+export class StorageError extends Schema.TaggedError<StorageError, { readonly brand: unique symbol }>()(
+  "StorageError",
+  { operation: Schema.String, cause: Schema.Defect() },
+) {}
+
+const attempt = <A>(operation: string, run: () => Promise<A>) =>
+  Effect.tryPromise({ try: run, catch: (cause) => new StorageError({ operation, cause }) })
+
+const artifactPrefix = (id: ArtifactId) => `artifacts/${id}/`
+const revisionPrefix = (id: ArtifactId, revision: RevisionNumber) => `${artifactPrefix(id)}${revision}/`
+
+export interface FileAddress {
+  readonly id: ArtifactId
+  readonly revision: RevisionNumber
+  readonly path: FilePath
+}
+
+const keyOf = (address: FileAddress) => `${revisionPrefix(address.id, address.revision)}${address.path}`
+
+const listAll = async (bucket: R2Bucket, prefix: string) => {
+  const objects: Array<{ readonly key: string; readonly size: number }> = []
+  let cursor: string | undefined
+  do {
+    const page = await bucket.list({ prefix, ...(cursor === undefined ? {} : { cursor }) })
+    objects.push(...page.objects)
+    cursor = page.truncated ? page.cursor : undefined
+  } while (cursor !== undefined)
+  return objects
+}
+
+/** The files of every revision, kept in R2. */
+export class Storage extends Context.Service<
+  Storage,
+  {
+    /** Stores a file once. When the file is already there it stays as it is, because a revision never changes. */
+    readonly put: (
+      address: FileAddress,
+      file: ArtifactFile,
+      body: ReadableStream | null,
+    ) => Effect.Effect<void, StorageError>
+    readonly get: (address: FileAddress, range: R2Range | undefined) => Effect.Effect<R2ObjectBody | null, StorageError>
+    /** The size of every stored file in a revision, by path. */
+    readonly sizes: (id: ArtifactId, revision: RevisionNumber) => Effect.Effect<Map<string, number>, StorageError>
+    readonly removeArtifact: (id: ArtifactId) => Effect.Effect<void, StorageError>
+  }
+>()("@artiflow/web/Storage") {
+  static readonly layer = (bucket: R2Bucket) =>
+    Layer.sync(Storage, () => {
+      return Storage.of({
+        put: (address, file, body) =>
+          attempt("put", () =>
+            // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- DOM and Workers name the same stream differently
+            bucket.put(keyOf(address), (body ?? new Uint8Array()) as never, {
+              httpMetadata: { contentType: file.contentType },
+              onlyIf: { etagDoesNotMatch: "*" },
+            }),
+          ).pipe(Effect.asVoid, Effect.withSpan("Storage.put")),
+        get: (address, range) =>
+          attempt("get", () => bucket.get(keyOf(address), range === undefined ? {} : { range })).pipe(
+            Effect.withSpan("Storage.get"),
+          ),
+        sizes: (id, revision) =>
+          attempt("list", async () => {
+            const prefix = revisionPrefix(id, revision)
+            return new Map(
+              (await listAll(bucket, prefix)).map((object) => [object.key.slice(prefix.length), object.size]),
+            )
+          }).pipe(Effect.withSpan("Storage.sizes")),
+        removeArtifact: (id) =>
+          attempt("delete", async () => {
+            const keys = (await listAll(bucket, artifactPrefix(id))).map((object) => object.key)
+            // R2 deletes at most 1000 objects per call.
+            for (let start = 0; start < keys.length; start += 1000) {
+              await bucket.delete(keys.slice(start, start + 1000))
+            }
+          }).pipe(Effect.withSpan("Storage.removeArtifact")),
+      })
+    })
+}
