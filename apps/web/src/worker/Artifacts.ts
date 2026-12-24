@@ -275,12 +275,13 @@ export class Artifacts extends Context.Service<
           const now = yield* Clock.currentTimeMillis
           const limit = now - UPLOAD_LIMIT_MILLIS
           // Both statements check that the artifact is unpublished, so completing one at the same moment is safe: either it
-          // is published and stays, or it is gone and completing it fails.
+          // is published and stays, or it is gone and completing it fails. The files go a day later, because an upload
+          // that was accepted before this moment can still be running.
           const abandoned = sql`
             SELECT id FROM artifact WHERE current_revision IS NULL AND created_at < ${limit}
             ORDER BY created_at LIMIT ${CLEAN_UP_BATCH}`
           yield* sql.batch([
-            sql`INSERT OR IGNORE INTO file_removal (artifact_id, requested_at) SELECT id, ${limit - 1} FROM (${abandoned})`,
+            sql`INSERT OR IGNORE INTO file_removal (artifact_id, requested_at) SELECT id, ${now} FROM (${abandoned})`,
             sql`DELETE FROM artifact WHERE id IN (${abandoned})`,
           ])
           const due = yield* sql`

@@ -53,24 +53,29 @@ describe("deleting an artifact", () => {
 describe("the scheduled clean-up", () => {
   it.concurrent("removes uploads that were abandoned a day ago, and nothing else", async ({ expect }) => {
     const published = await publish(origin, owner, [text("a.txt")])
-    const abandoned = await begin([text("a.txt")])
+    const abandoned = await begin([text("a.txt"), text("late.txt")])
     const recent = await begin([text("a.txt")])
     await upload(origin, owner, abandoned, text("a.txt"))
     await upload(origin, owner, recent, text("a.txt"))
+    const late = await slowUpload(origin, owner, abandoned, text("late.txt"))
     const twoDaysAgo = Date.now() - 2 * 86_400_000
     await worker.sql(
       `UPDATE artifact SET created_at = ${twoDaysAgo} WHERE id IN ('${abandoned.id}', '${published.id}')`,
     )
 
     await worker.runSchedule()
-
+    await late.finish()
     await expect(rpc(origin, owner, (client) => client.CompletePublish(abandoned))).rejects.toMatchObject({
       _tag: "ArtifactNotFound",
     })
     await expect(rpc(origin, owner, (client) => client.CompletePublish(recent))).resolves.toBeDefined()
     expect((await fetch(`${origin}/c/${published.id}/`)).status).toBe(200)
-    expect(await worker.hasStoredFile(`artifacts/${abandoned.id}/1/a.txt`)).toBe(false)
-    expect(await worker.hasStoredFile(`artifacts/${recent.id}/1/a.txt`)).toBe(true)
+
+    // A day later, no upload can be running any more.
+    await worker.sql(`UPDATE file_removal SET requested_at = 0 WHERE artifact_id = '${abandoned.id}'`)
+    await worker.runSchedule()
+    const stored = [abandoned, recent].flatMap(({ id }) => [`artifacts/${id}/1/a.txt`, `artifacts/${id}/1/late.txt`])
+    expect(await Promise.all(stored.map(worker.hasStoredFile))).toEqual([false, false, true, false])
   })
 })
 
