@@ -65,7 +65,8 @@ jobs:
             echo "::error::apps/cli/CHANGELOG.md has no section for $VERSION"
             exit 1
           fi
-          target="$(git ls-remote origin "refs/tags/$TAG" | cut -f1)"
+          # The second name is the commit behind an annotated tag. It comes last when it exists.
+          target="$(git ls-remote origin "refs/tags/$TAG" "refs/tags/$TAG^{}" | tail -n 1 | cut -f1)"
           if [[ -n "$target" && "$target" != "$GITHUB_SHA" ]]; then
             echo "::error::$TAG already belongs to $target. Release a higher version instead."
             exit 1
@@ -174,7 +175,8 @@ jobs:
     steps:
       - name: Tag the released commit
         run: |
-          target="$(gh api "repos/$GH_REPO/git/matching-refs/tags/$TAG" --jq ".[] | select(.ref == \"refs/tags/$TAG\") | .object.sha")"
+          # The second name is the commit behind an annotated tag. It comes last when it exists.
+          target="$(git ls-remote "$GITHUB_SERVER_URL/$GH_REPO" "refs/tags/$TAG" "refs/tags/$TAG^{}" | tail -n 1 | cut -f1)"
           if [[ -z "$target" ]]; then
             gh api "repos/$GH_REPO/git/refs" --field "ref=refs/tags/$TAG" --field "sha=$GITHUB_SHA" --silent
           elif [[ "$target" != "$GITHUB_SHA" ]]; then
