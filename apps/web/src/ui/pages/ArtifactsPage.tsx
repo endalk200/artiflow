@@ -255,9 +255,9 @@ export function ArtifactsPage() {
                 aria-label={`Remove filter: ${FILTER_NAMES[name]} ${filter[name]}`}
                 className="inline-flex min-h-7 items-center py-1 gap-2 rounded-md bg-tint px-2.5 font-medium break-all text-on-tint hover:opacity-80"
               >
-                <span className="font-normal opacity-75">{FILTER_NAMES[name]}</span>
+                <span className="shrink-0 font-normal opacity-75">{FILTER_NAMES[name]}</span>
                 {filter[name]}
-                <X className="size-3.5" aria-hidden="true" />
+                <X className="size-3.5 shrink-0" aria-hidden="true" />
               </Link>
             </li>
           ))}
