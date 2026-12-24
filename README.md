@@ -25,7 +25,9 @@ You host Artiflow yourself, in your own Cloudflare account. Each installation ha
 
 ## Install Artiflow
 
-You need [Bun](https://bun.com), Node.js 22.19 or later, and a Cloudflare account with R2 turned on.
+You need [Bun](https://bun.com), Node.js 22.19 or later, and a Cloudflare account.
+
+Artiflow stores files in R2, which you turn on once for your account. Open **Storage & databases** > **R2 Object Storage** in the [Cloudflare dashboard](https://dash.cloudflare.com) and activate it. Cloudflare asks for a payment card, even though the first 10 GB of storage each month is free. Above the [free amount](https://developers.cloudflare.com/r2/pricing/), Cloudflare charges that card.
 
 1. Get the code and its dependencies:
 
@@ -36,7 +38,7 @@ You need [Bun](https://bun.com), Node.js 22.19 or later, and a Cloudflare accoun
    cd apps/web
    ```
 
-2. Sign in to Cloudflare, then create the database and the file storage. If Wrangler offers to change the configuration file, decline.
+2. Sign in to Cloudflare, then create the database and the file storage. Each time Wrangler offers to change the configuration file, decline. Artiflow finds both by name.
 
    ```sh
    bunx wrangler login
@@ -44,23 +46,25 @@ You need [Bun](https://bun.com), Node.js 22.19 or later, and a Cloudflare accoun
    bunx wrangler r2 bucket create artiflow-files
    ```
 
-3. Deploy Artiflow. Wrangler prints its address.
+3. Deploy Artiflow. When Wrangler asks to apply the database migrations, confirm. At the end, it prints the address of your Artiflow, which ends in `workers.dev`.
 
    ```sh
    bun run deploy
    ```
 
-4. Choose an owner secret of at least 16 characters. You use it to sign in.
+4. Choose an owner secret of at least 16 characters, and save it in your password manager. Wrangler asks you to type it.
 
    ```sh
    bunx wrangler secret put ARTIFLOW_OWNER_SECRET
    ```
 
-To update Artiflow, pull the new code and run `bun install` and `bun run deploy` again.
+5. Open the address and sign in with the owner secret. Signing in fails until you have done step 4.
+
+To update Artiflow, pull the new code and run `bun install` and `bun run deploy` again. Your artifacts and your owner secret stay.
 
 ## Publish an artifact
 
-Run these commands from the root of the repository. The first one opens your browser, where you approve the CLI.
+Run these commands from the root of the repository. The first one opens your browser, where you sign in and approve the CLI. Before you approve, check that the page and the terminal show the same code.
 
 ```sh
 bun run artiflow auth login https://artiflow.example.com
