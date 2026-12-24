@@ -163,6 +163,9 @@ it.concurrent("never sends a saved token to a different server", async () => {
   // Logging out must not touch either connection while the environment decides which one is used.
   const environment = { ARTIFLOW_URL: "http://localhost:9", ARTIFLOW_TOKEN: "for-another-server" }
   expect(await start(["auth", "logout"], environment)).toMatchObject({ code: 1 })
+  // Logging in would save a token that is never used.
+  const useless = await start(["auth", "login", worker.origin, "--no-browser"], environment)
+  expect([useless.code, useless.err]).toEqual([1, expect.stringContaining("ARTIFLOW_TOKEN is set")])
   expect((await start(["list"])).code).toBe(0)
 })
 
