@@ -86,6 +86,8 @@ it("knows common content types", () => {
   expect(contentTypeOf("a/B.HTML")).toBe("text/html; charset=utf-8")
   expect(contentTypeOf("clip.mp4")).toBe("video/mp4")
   expect(contentTypeOf("archive.tar.zst")).toBe("application/octet-stream")
+  // Names that every JavaScript object has must not count as known types.
+  expect(contentTypeOf("data.constructor")).toBe("application/octet-stream")
   expect(contentTypeOf("Makefile")).toBe("application/octet-stream")
 })
 

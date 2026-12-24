@@ -3,47 +3,51 @@ import { Effect, FileSystem, Option, Path } from "effect"
 import type { LocalFile } from "./Artiflow.ts"
 import { CliFailure } from "./CliFailure.ts"
 
-const TEXT_TYPES: Record<string, string> = {
-  css: "text/css",
-  csv: "text/csv",
-  htm: "text/html",
-  html: "text/html",
-  js: "text/javascript",
-  json: "application/json",
-  map: "application/json",
-  md: "text/markdown",
-  mjs: "text/javascript",
-  svg: "image/svg+xml",
-  txt: "text/plain",
-  xml: "application/xml",
-}
+const TEXT_TYPES = new Map(
+  Object.entries({
+    css: "text/css",
+    csv: "text/csv",
+    htm: "text/html",
+    html: "text/html",
+    js: "text/javascript",
+    json: "application/json",
+    map: "application/json",
+    md: "text/markdown",
+    mjs: "text/javascript",
+    svg: "image/svg+xml",
+    txt: "text/plain",
+    xml: "application/xml",
+  }),
+)
 
-const BINARY_TYPES: Record<string, string> = {
-  avif: "image/avif",
-  gif: "image/gif",
-  ico: "image/x-icon",
-  jpeg: "image/jpeg",
-  jpg: "image/jpeg",
-  m4a: "audio/mp4",
-  mov: "video/quicktime",
-  mp3: "audio/mpeg",
-  mp4: "video/mp4",
-  otf: "font/otf",
-  pdf: "application/pdf",
-  png: "image/png",
-  ttf: "font/ttf",
-  wasm: "application/wasm",
-  wav: "audio/wav",
-  webm: "video/webm",
-  webp: "image/webp",
-  woff: "font/woff",
-  woff2: "font/woff2",
-}
+const BINARY_TYPES = new Map(
+  Object.entries({
+    avif: "image/avif",
+    gif: "image/gif",
+    ico: "image/x-icon",
+    jpeg: "image/jpeg",
+    jpg: "image/jpeg",
+    m4a: "audio/mp4",
+    mov: "video/quicktime",
+    mp3: "audio/mpeg",
+    mp4: "video/mp4",
+    otf: "font/otf",
+    pdf: "application/pdf",
+    png: "image/png",
+    ttf: "font/ttf",
+    wasm: "application/wasm",
+    wav: "audio/wav",
+    webm: "video/webm",
+    webp: "image/webp",
+    woff: "font/woff",
+    woff2: "font/woff2",
+  }),
+)
 
 export const contentTypeOf = (path: string): string => {
   const extension = /\.([^./]+)$/.exec(path)?.[1]?.toLowerCase() ?? ""
-  const text = TEXT_TYPES[extension]
-  return text === undefined ? (BINARY_TYPES[extension] ?? "application/octet-stream") : `${text}; charset=utf-8`
+  const text = TEXT_TYPES.get(extension)
+  return text === undefined ? (BINARY_TYPES.get(extension) ?? "application/octet-stream") : `${text}; charset=utf-8`
 }
 
 export interface CollectedFiles {
