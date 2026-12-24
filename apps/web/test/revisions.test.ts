@@ -72,6 +72,21 @@ describe("a revision", () => {
     expect(revised.createdAt).toBeGreaterThan(first.createdAt)
   })
 
+  it("appears once in a list of several pages, at the place of its latest revision", async () => {
+    const details = { tags: ["paged"] }
+    const oldest = await publish(origin, owner, [text("a.txt")], details)
+    const others = await Promise.all(Array.from({ length: 51 }, () => publish(origin, owner, [text("a.txt")], details)))
+    await revise(origin, owner, oldest.id, [text("a.txt", "two")])
+    const pageAfter = (cursor: string | null) =>
+      rpc(origin, owner, (client) => client.ListArtifacts({ filter: { tag: "paged" }, cursor }))
+    const first = await pageAfter(null)
+    const second = await pageAfter(first.nextCursor)
+    expect([first.artifacts.length, second.artifacts.length, second.nextCursor]).toEqual([50, 2, null])
+    const ids = [...first.artifacts, ...second.artifacts].map(({ id }) => id)
+    expect(ids[0]).toBe(oldest.id)
+    expect(new Set(ids)).toEqual(new Set([oldest, ...others].map(({ id }) => id)))
+  })
+
   it("keeps every revision when two are published at the same time, and the highest number is the latest", async () => {
     const { id } = await publish(origin, owner, [text("a.txt", "one")], { title: "One" })
     const [left, right] = await Promise.all([
