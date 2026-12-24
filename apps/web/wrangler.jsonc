@@ -1,0 +1,22 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "artiflow",
+  "main": "./src/worker/index.ts",
+  "compatibility_date": "2026-12-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "observability": { "enabled": true },
+  "assets": {
+    "directory": "./dist",
+    "not_found_handling": "single-page-application",
+    "run_worker_first": ["/api/*", "/c/*"],
+  },
+  "vars": {
+    // How many files one artifact may contain.
+    "MAX_FILES_PER_ARTIFACT": "500",
+  },
+  // No ids here on purpose: Wrangler creates these in the account that deploys Artiflow.
+  "d1_databases": [{ "binding": "DB", "database_name": "artiflow", "migrations_dir": "migrations" }],
+  "r2_buckets": [{ "binding": "FILES", "bucket_name": "artiflow-files" }],
+  // Removes abandoned uploads, files that deletions left behind, and expired sign-in data.
+  "triggers": { "crons": ["17 * * * *"] },
+}
