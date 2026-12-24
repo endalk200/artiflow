@@ -59,7 +59,7 @@ Artiflow stores files in R2, which you turn on once for your account. Open **Sto
 
 ## Update Artiflow
 
-Update the server and the CLI together. Your artifacts and your owner secret stay. In the folder where you cloned Artiflow, run:
+Update the server and the CLI together. Your artifacts and your owner secret stay. In the folder where you cloned Artiflow, run these commands. When Wrangler asks to apply the database migrations, confirm.
 
 ```sh
 git fetch --tags

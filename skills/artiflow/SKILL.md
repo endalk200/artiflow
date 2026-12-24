@@ -15,15 +15,16 @@ The owner decides what gets a link. Publish, revise, or delete when the owner as
 Run `artiflow --version`, then `artiflow auth status`. The step is done when the version is 0.5.0 or later and the status says `Connected to <address>`. Otherwise:
 
 - **The CLI is missing or older.** Ask the owner whether you may run `npm install --global artiflow@latest`.
-- **The CLI is not connected.** Get the address of their Artiflow from the owner. Run `artiflow auth login <address>` in the background, so that you can read its output while it waits. It opens the owner's browser and prints a page and a code. Give both to the owner, and ask them to approve the CLI if the page shows the same code. The command ends by itself once they do, and the code expires after 10 minutes. The owner secret belongs only in that browser page.
+- **The CLI is not connected.** Get the address of their Artiflow from the owner. Run `artiflow auth login <address>` in the background, so that you can read its output while it waits. It opens the owner's browser and prints a page and a code. Give both to the owner, and ask them to approve the CLI if the page shows the same code. The command ends by itself once they do, and the code expires after 10 minutes. Signing in and approving are the owner's part: never do either yourself, and never ask for the owner secret.
+- **The server cannot be reached.** Your sandbox may block the network. Ask the owner for access before you try to log in.
 - **The CLI and the server do not fit together.** The message names the side to update. Ask before you update the CLI. Only the owner can update the server.
 
 ## 2. Prepare the files
 
-When the owner names a file that a browser can show, publish it as it is. Otherwise, choose the form:
+When the owner names a file in one of these forms, publish it as it is. Otherwise, choose one:
 
-- **HTML** for anything to read or use, such as a report, a plan, or a chart. Turn Markdown into HTML first, because Artiflow offers a Markdown file only as a download.
-- **An image, a video, a sound, or a PDF** as a single file.
+- **HTML** for anything to read or use, such as a report, a plan, or a chart. Turn Markdown, CSV, and JSON into HTML first, because Artiflow offers them only as a download.
+- **An image, a video, a sound, a PDF, or a `.txt` file** as a single file.
 - **A folder** when a page needs its own files. It opens `index.html`, or the file that you name with `--entry`. Publish the build output, not the source code.
 
 HTML runs in a sandbox:
@@ -50,7 +51,7 @@ To change an artifact that is already published, publish a **revision** to its l
 artiflow publish <path> --artifact <link> --json
 ```
 
-Publish a revision when the owner wants a change to something that already has a link, including one from earlier in this conversation. Publish a new artifact for anything else. To find an older artifact, run `artiflow list --search <text> --json`, which searches titles. Ask the owner for the link unless exactly one fits.
+Publish a revision when the owner asks to change what a link shows, including a link from earlier in this conversation. When they ask only for a change to the source or a draft, make it, and offer to publish the revision. Publish a new artifact for anything else. To find an older artifact, run `artiflow list --search <text> --json`, which searches titles. Ask the owner for the link unless exactly one fits.
 
 A revision replaces all files, so publish the complete folder again, with the same `--entry` if it had one. It keeps the title and the tags. Add `--title` only to rename the artifact. Anyone who has the link can still open the earlier revisions, so tell the owner when a correction matters for that reason.
 
@@ -75,5 +76,5 @@ The first time that you publish for the owner in a conversation, say that anyone
 Deletion is permanent. It removes every revision, and all links stop working.
 
 1. Run `artiflow delete <link> < /dev/null`. It deletes nothing, names the artifact, and exits with an error.
-2. Tell the owner that exact title, and ask whether to delete it.
+2. Tell the owner that exact title and the link, and ask whether to delete it. When another artifact has the same title, add the dates of both.
 3. After a clear yes, run `artiflow delete <link> --yes`.
