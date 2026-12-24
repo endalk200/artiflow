@@ -83,7 +83,7 @@ artiflow publish report.html
 
 A folder opens its `index.html`. To open a different file, add `--entry`. Inside a folder, the CLI skips hidden files, `node_modules`, and symbolic links. Run `artiflow --help` to see every command.
 
-To correct an artifact that you have already shared, publish a revision. Both links that you shared then show the new content. The title, tags, and source stay the same. To replace the title, add `--title`. To add a tag, add `--tag`.
+To correct an artifact that you have already shared, publish a revision. Both links that you shared then show the new content. If you published a folder with `--entry`, add the same `--entry` again. The title, tags, and source stay the same. To replace the title, add `--title`. To add a tag, add `--tag`.
 
 ```sh
 artiflow publish report.html --artifact https://artiflow.example.com/a/STAjsfv4nTAogDL36YoI3jAe
@@ -94,6 +94,8 @@ In CI, where no browser is available, set `ARTIFLOW_URL` and `ARTIFLOW_TOKEN`. T
 ## Let your coding agent publish
 
 The Artiflow Skill teaches a coding agent to publish, revise, and delete artifacts when you ask for it, and never on its own initiative.
+
+To install it, run this command in the project where you use your agent. To install it for all projects, add `--global`.
 
 ```sh
 npx skills add endalk200/artiflow --skill artiflow
