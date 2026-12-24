@@ -13,13 +13,28 @@ const json = Flag.Boolean("json").pipe(Flag.withDescription("Print the result as
 
 const printJson = (value: unknown) => Console.log(JSON.stringify(value, null, 2))
 
+/** Accepts an id, an artifact link, or a content link. */
+export const parseArtifactReference = (input: string) => {
+  const id = /^[0-9A-Za-z]{24}$/.exec(input)?.[0] ?? /\/[ac]\/([0-9A-Za-z]{24})(?:[@/?#]|$)/.exec(input)?.[1]
+  return id === undefined
+    ? Effect.fail(new CliFailure({ reason: `"${input}" is not an artifact id or link` }))
+    : Effect.succeed(ArtifactId.make(id))
+}
+
 const publish = Command.make(
   "publish",
   {
     path: Argument.String("path").pipe(Argument.withDescription("The file or folder to publish")),
+    artifact: Flag.String("artifact").pipe(
+      Flag.withAlias("a"),
+      Flag.withDescription("The id or link of an artifact to revise. Its links stay the same and show the new content"),
+      Flag.optional,
+    ),
     title: Flag.String("title").pipe(
       Flag.withAlias("t"),
-      Flag.withDescription("The title. The default is the page's own title, then the file or folder name"),
+      Flag.withDescription(
+        "The title. The default is the page's own title, then the file or folder name. A revision keeps the title it has",
+      ),
       Flag.withSchema(Title),
       Flag.optional,
     ),
@@ -28,29 +43,33 @@ const publish = Command.make(
       Flag.optional,
     ),
     tags: Flag.String("tag").pipe(
-      Flag.withDescription("A tag to find the artifact by. Repeat it to add more"),
+      Flag.withDescription("A tag to find the artifact by. Repeat it to add more. A revision keeps the tags it has"),
       Flag.withSchema(Tag),
       Flag.atLeast(0),
     ),
     noSource: Flag.Boolean("no-source").pipe(
-      Flag.withDescription("Do not record the repository, branch and folder name"),
+      Flag.withDescription("Do not record the repository, branch and folder name. A revision never changes them"),
       Flag.withDefault(false),
     ),
     json,
   },
   Effect.fn(function* (input) {
+    const id = Option.isSome(input.artifact) ? yield* parseArtifactReference(input.artifact.value) : undefined
     const collected = yield* collectFiles(input.path)
     const entry = yield* chooseEntry(collected, input.entry)
     if (collected.skipped.length > 0) {
       yield* Console.error(`Skipped hidden files, dependencies and links: ${collected.skipped.join(", ")}`)
     }
-    const { server, artifact } = yield* publishArtifact({
-      title: yield* chooseTitle(collected, entry, input.title),
-      entry: entry?.path ?? null,
-      files: collected.files,
-      source: input.noSource ? {} : yield* detectSource,
-      tags: input.tags,
-    })
+    const content = { entry: entry?.path ?? null, files: collected.files, tags: input.tags }
+    const { server, artifact } = yield* publishArtifact(
+      id === undefined
+        ? {
+            ...content,
+            title: yield* chooseTitle(collected, entry, input.title),
+            source: input.noSource ? {} : yield* detectSource,
+          }
+        : { ...content, id, ...(Option.isSome(input.title) ? { title: input.title.value } : {}) },
+    )
     const url = `${server}${artifactLinkPath(artifact.id)}`
     const contentUrl = artifact.entry === null ? null : `${server}${contentLinkPath(artifact.id)}`
     if (input.json) {
@@ -66,10 +85,11 @@ const publish = Command.make(
     if (contentUrl !== null) yield* Console.log(contentUrl)
   }),
 ).pipe(
-  Command.withDescription("Publish a file or folder and print its links"),
+  Command.withDescription("Publish a file or folder as a new artifact or a revision, and print its links"),
   Command.withExamples([
     { command: "artiflow publish report.html", description: "Publish one page" },
     { command: "artiflow publish ./dist --tag design", description: "Publish a folder that has an index.html" },
+    { command: "artiflow publish report.html --artifact <link>", description: "Publish a revision, and keep the link" },
   ]),
 )
 
@@ -114,17 +134,9 @@ const list = Command.make(
       const tags = row.tags.length === 0 ? "" : `  [${row.tags.join(", ")}]`
       yield* Console.log(`${new Date(row.createdAt).toISOString().slice(0, 10)}  ${row.title}${tags}\n  ${row.url}`)
     }
-    if (nextCursor !== null) yield* Console.error("\nThese are the newest 50. Use a filter to find older ones.")
+    if (nextCursor !== null) yield* Console.error("\nThese are the latest 50. Use a filter to find older ones.")
   }),
-).pipe(Command.withDescription("List your artifacts, newest first"))
-
-/** Accepts an id, an artifact link, or a content link. */
-export const parseArtifactReference = (input: string) => {
-  const id = /^[0-9A-Za-z]{24}$/.exec(input)?.[0] ?? /\/[ac]\/([0-9A-Za-z]{24})(?:[@/?#]|$)/.exec(input)?.[1]
-  return id === undefined
-    ? Effect.fail(new CliFailure({ reason: `"${input}" is not an artifact id or link` }))
-    : Effect.succeed(ArtifactId.make(id))
-}
+).pipe(Command.withDescription("List your artifacts, the latest revision first"))
 
 const remove = Command.make(
   "delete",

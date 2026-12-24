@@ -97,6 +97,43 @@ it.concurrent("goes from login to a published folder, a list, a delete and a log
   expect([reused.code, reused.err]).toEqual([1, expect.stringContaining("did not accept")])
 })
 
+it.concurrent("publishes a revision to an artifact named by id or link, and keeps its title unless told otherwise", async () => {
+  const { start, login } = computer("revisions")
+  expect((await login("--name", "reviser")).code).toBe(0)
+  const publishJson = async (...args: ReadonlyArray<string>) => {
+    const { code, out, err } = await start(["publish", ...args, "--json"])
+    expect([code, err]).toEqual([0, expect.not.stringContaining("ERROR")])
+    return JSON.parse(out) as { id: string; revision: number; title: string; url: string; contentUrl: string }
+  }
+  await writeFile(join(folder, "draft.html"), "<title>Draft</title>one")
+  await writeFile(join(folder, "final.html"), "<title>The page's own title</title>two")
+  const first = await publishJson("draft.html", "--title", "Q3 report", "--tag", "revised")
+  expect(first.revision).toBe(1)
+
+  const second = await publishJson("final.html", "--artifact", first.url)
+  expect(second).toEqual({ ...first, revision: 2 })
+  expect(await (await fetch(first.contentUrl)).text()).toContain("two")
+
+  const third = await publishJson("draft.html", "--artifact", first.id, "--title", "Q3 results", "--tag", "done")
+  expect(third).toEqual({ ...first, revision: 3, title: "Q3 results" })
+  const listed = JSON.parse((await start(["list", "--tag", "revised", "--json"])).out) as { artifacts: unknown }
+  expect(listed.artifacts).toMatchObject([{ id: first.id, title: "Q3 results", tags: ["done", "revised"] }])
+
+  const plain = await start(["publish", "final.html", "--artifact", first.contentUrl])
+  expect(plain.out.split("\n")).toEqual([first.url, first.contentUrl])
+})
+
+it.concurrent("never creates an artifact when the one to revise does not exist", async () => {
+  const { start, login } = computer("missing")
+  expect((await login("--name", "misser")).code).toBe(0)
+  await writeFile(join(folder, "stray.html"), "<title>Stray</title>")
+  const missing = await start(["publish", "stray.html", "--artifact", "0".repeat(24)])
+  expect([missing.code, missing.err]).toEqual([1, expect.stringContaining("was not found")])
+  const typo = await start(["publish", "stray.html", "--artifact", "https://x.dev/a/short"])
+  expect([typo.code, typo.err]).toEqual([1, expect.stringContaining("not an artifact id or link")])
+  expect((await start(["list", "--search", "Stray"])).out).toBe("No artifacts found")
+})
+
 it.concurrent("prints a token for CI without saving it", async () => {
   const { start, login } = computer("ci")
   const { code, out } = await login("--print-token", "--name", "ci")

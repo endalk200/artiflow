@@ -242,7 +242,7 @@ export function ArtifactsPage() {
   const active = FILTERS.filter((name) => filter[name] !== undefined)
   return (
     <>
-      <PageHeader title="Artifacts" description="Everything you and your agents published, newest first.">
+      <PageHeader title="Artifacts" description="Everything you and your agents published, latest first.">
         <SearchBox value={filter.search ?? ""} />
       </PageHeader>
       {active.length > 0 && (

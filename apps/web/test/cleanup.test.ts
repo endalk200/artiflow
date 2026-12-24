@@ -1,7 +1,9 @@
 import { afterAll, beforeAll, describe, it } from "vitest"
 import {
+  beginRevision,
   describeFiles,
   publish,
+  revise,
   requestDeviceCode,
   rpc,
   signIn,
@@ -77,6 +79,32 @@ describe("the scheduled clean-up", () => {
     const stored = [abandoned, recent].flatMap(({ id }) => [`artifacts/${id}/1/a.txt`, `artifacts/${id}/1/late.txt`])
     expect(await Promise.all(stored.map(worker.hasStoredFile))).toEqual([false, false, true, false])
   })
+})
+
+it.concurrent("the scheduled clean-up removes abandoned revisions, and never reuses their numbers", async ({
+  expect,
+}) => {
+  const { id } = await publish(origin, owner, [text("a.txt", "one")])
+  const abandoned = await beginRevision(origin, owner, id, [text("a.txt", "two"), text("late.txt")])
+  await upload(origin, owner, abandoned, text("a.txt", "two"))
+  const late = await slowUpload(origin, owner, abandoned, text("late.txt"))
+  await worker.sql(`UPDATE revision SET created_at = 0 WHERE artifact_id = '${id}'`)
+
+  await worker.runSchedule()
+  await late.finish()
+  await expect(rpc(origin, owner, (client) => client.CompletePublish(abandoned))).rejects.toMatchObject({
+    _tag: "ArtifactNotFound",
+  })
+  // The next revision must not find the files that the abandoned one left behind.
+  expect(await revise(origin, owner, id, [text("a.txt", "new")])).toMatchObject({ revision: 3 })
+  expect(await (await fetch(`${origin}/c/${id}/`)).text()).toBe("new")
+
+  // A day later, no upload can be running any more.
+  await worker.sql(`UPDATE revision_file_removal SET requested_at = 0 WHERE artifact_id = '${id}'`)
+  await worker.runSchedule()
+  const stored = ["1/a.txt", "2/a.txt", "2/late.txt", "3/a.txt"].map((path) => `artifacts/${id}/${path}`)
+  expect(await Promise.all(stored.map(worker.hasStoredFile))).toEqual([true, false, false, true])
+  expect(await worker.sql(`SELECT * FROM revision_file_removal`)).toMatchObject([{ results: [] }])
 })
 
 it.concurrent("the scheduled clean-up removes expired device codes and sessions", async ({ expect }) => {

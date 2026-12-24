@@ -75,6 +75,7 @@ export const ArtifactSummary = Schema.Struct({
   revision: RevisionNumber,
   fileCount: Schema.Int,
   totalSize: Schema.Int,
+  /** The date of the latest revision, which the size and the number of files also describe. */
   createdAt: Schema.Finite,
   source: Source,
   tags: Schema.Array(Tag),
