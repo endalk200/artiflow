@@ -19,6 +19,7 @@
   "type": "module",
   "scripts": {
     "build": "bun build src/bin.ts --target=node --outfile=dist/bin.js",
+    "check-package": "node scripts/pack.ts",
     "check-types": "tsc -p tsconfig.json",
     "test": "vitest run"
   },
