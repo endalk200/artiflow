@@ -20,6 +20,7 @@ const decodePacked = Schema.decodeUnknownSync(
   Schema.fromJsonString(Schema.Union([Schema.Array(Packed), Schema.Record(Schema.String, Packed)])),
 )
 const decodeManifest = Schema.decodeUnknownSync(Schema.fromJsonString(Schema.Record(Schema.String, Schema.Unknown)))
+const decodeScripts = Schema.decodeUnknownSync(Schema.Record(Schema.String, Schema.String))
 
 const cliRoot = resolve(import.meta.dirname, "..")
 const temporary = mkdtempSync(join(tmpdir(), "artiflow-pack-"))
@@ -42,8 +43,13 @@ try {
 
   // Everything is bundled, so that nothing else is downloaded onto the computers of the people who install the CLI.
   const manifest = decodeManifest(readFileSync(join(cliRoot, "package.json"), "utf8"))
-  for (const field of ["dependencies", "optionalDependencies", "peerDependencies"]) {
+  const scripts = decodeScripts(manifest["scripts"] ?? {})
+  // publishConfig could change where the release workflow publishes to.
+  for (const field of ["dependencies", "optionalDependencies", "peerDependencies", "publishConfig"]) {
     check(manifest[field] === undefined, `The package must not have ${field}`)
+  }
+  for (const script of ["preinstall", "install", "postinstall"]) {
+    check(scripts[script] === undefined, `The package must not run a script when people install it: ${script}`)
   }
 
   const home = join(temporary, "installed")
