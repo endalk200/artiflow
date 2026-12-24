@@ -6,8 +6,20 @@ import { execFileSync } from "node:child_process"
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join, resolve } from "node:path"
+import { Schema } from "effect"
 
 const FILES = ["LICENSE", "README.md", "dist/bin.js", "package.json"]
+
+const Packed = Schema.Struct({
+  filename: Schema.String,
+  version: Schema.String,
+  files: Schema.Array(Schema.Struct({ path: Schema.String })),
+})
+// npm 12 answers with an object that is keyed by package name, and older versions with an array.
+const decodePacked = Schema.decodeUnknownSync(
+  Schema.fromJsonString(Schema.Union([Schema.Array(Packed), Schema.Record(Schema.String, Packed)])),
+)
+const decodeManifest = Schema.decodeUnknownSync(Schema.fromJsonString(Schema.Record(Schema.String, Schema.Unknown)))
 
 const cliRoot = resolve(import.meta.dirname, "..")
 const temporary = mkdtempSync(join(tmpdir(), "artiflow-pack-"))
@@ -23,19 +35,13 @@ try {
   mkdirSync(output, { recursive: true })
 
   run(cliRoot, "bun", "run", "build")
-  // npm 12 answers with an object that is keyed by package name, and older versions with an array.
-  const answer = JSON.parse(run(cliRoot, "npm", "pack", "--json", "--pack-destination", output)) as object
-  const [packed] = Object.values(answer) as ReadonlyArray<{
-    readonly filename: string
-    readonly version: string
-    readonly files: ReadonlyArray<{ readonly path: string }>
-  }>
+  const [packed] = Object.values(decodePacked(run(cliRoot, "npm", "pack", "--json", "--pack-destination", output)))
   if (packed === undefined) throw new Error("npm packed nothing")
   const files = packed.files.map(({ path }) => path).toSorted((a, b) => (a < b ? -1 : 1))
   check(files.join() === FILES.join(), `The package has other files than expected: ${files.join(", ")}`)
 
   // Everything is bundled, so that nothing else is downloaded onto the computers of the people who install the CLI.
-  const manifest = JSON.parse(readFileSync(join(cliRoot, "package.json"), "utf8")) as Record<string, unknown>
+  const manifest = decodeManifest(readFileSync(join(cliRoot, "package.json"), "utf8"))
   for (const field of ["dependencies", "optionalDependencies", "peerDependencies"]) {
     check(manifest[field] === undefined, `The package must not have ${field}`)
   }
