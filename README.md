@@ -8,6 +8,99 @@
   <img src="assets/brand/readme/badge-html.svg" alt="Interactive HTML">
 </p>
 
-Artiflow gives your coding agent a place to publish its work. Your agent uploads an artifact through the CLI and gets a link you can open in a browser.
+Artiflow gives you and your coding agents a place to publish what you make. Publish a web page, a chart, an image, a video, or a whole folder with the CLI, and get a link that anyone can open in a browser.
 
-In a GitHub pull request or GitLab merge request, that link can show a screenshot of a layout fix or a video of a checkout flow. If you ask your agent to visualize something, the same workflow gives you a link to an HTML page where you can explore the result yourself.
+```console
+$ artiflow publish ./report --tag finance
+https://artiflow.example.com/a/STAjsfv4nTAogDL36YoI3jAe
+https://artiflow.example.com/c/STAjsfv4nTAogDL36YoI3jAe/
+```
+
+The first link opens a page with the title and date. The second link opens the artifact alone, so you can embed it in a document, a chat, or a pull request.
+
+You host Artiflow yourself, in your own Cloudflare account. Each installation has one owner.
+
+> [!NOTE]
+> This version is under development. The `artiflow` package on npm is an older version that does not work with it, so run the CLI from this repository for now.
+
+## Install Artiflow
+
+You need [Bun](https://bun.com), Node.js 22.19 or later, and a Cloudflare account with R2 turned on.
+
+1. Get the code and its dependencies:
+
+   ```sh
+   git clone https://github.com/endalk200/artiflow.git
+   cd artiflow
+   bun install
+   cd apps/web
+   ```
+
+2. Sign in to Cloudflare, then create the database and the file storage. If Wrangler offers to change the configuration file, decline.
+
+   ```sh
+   bunx wrangler login
+   bunx wrangler d1 create artiflow
+   bunx wrangler r2 bucket create artiflow-files
+   ```
+
+3. Deploy Artiflow. Wrangler prints its address.
+
+   ```sh
+   bun run deploy
+   ```
+
+4. Choose an owner secret of at least 16 characters. You use it to sign in.
+
+   ```sh
+   bunx wrangler secret put ARTIFLOW_OWNER_SECRET
+   ```
+
+To update Artiflow, pull the new code and run `bun install` and `bun run deploy` again.
+
+## Publish an artifact
+
+Run these commands from the root of the repository. The first one opens your browser, where you approve the CLI.
+
+```sh
+bun run artiflow auth login https://artiflow.example.com
+bun run artiflow publish report.html
+```
+
+A folder opens its `index.html`. To open a different file, add `--entry`. Inside a folder, the CLI skips hidden files, `node_modules`, and symbolic links. Run `bun run artiflow --help` to see every command.
+
+In CI, where no browser is available, set `ARTIFLOW_URL` and `ARTIFLOW_TOKEN`. To get a token, run `bun run artiflow auth login --print-token --name ci` on your own computer.
+
+## Know who can see what
+
+- Anyone who has a link can open the artifact. If a link leaks, delete the artifact.
+- Only you can see the list of artifacts, their tags, and the repository, branch, and folder they came from. To leave the last three out, publish with `--no-source`.
+- HTML artifacts run in a browser sandbox, away from your Artiflow session. They can load libraries and call APIs, but they cannot use cookies or `localStorage`.
+- A CLI token can publish, list, and delete. You can cancel each token on the **CLI tokens** page.
+
+A file can be up to 100 MB. An artifact can have up to 500 files, which you can change with `MAX_FILES_PER_ARTIFACT` in [`apps/web/wrangler.jsonc`](apps/web/wrangler.jsonc).
+
+## Develop Artiflow
+
+You do not need a Cloudflare account to work on Artiflow. The database and the file storage run on your computer.
+
+```sh
+cp apps/web/.dev.vars.example apps/web/.dev.vars
+```
+
+Set `ARTIFLOW_OWNER_SECRET` in that file, run `bun run dev`, and open <http://localhost:8787>.
+
+Before you open a pull request, run the same checks as CI. The browser tests use your installed Google Chrome.
+
+```sh
+bun run format:check
+bun run lint
+bun run check-types
+bun run test
+```
+
+[`GLOSSARY.md`](GLOSSARY.md) defines the words this project uses, and [`docs/adr`](docs/adr) records why it works the way it does.
+
+## License
+
+[MIT](LICENSE)
