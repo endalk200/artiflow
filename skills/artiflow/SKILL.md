@@ -34,7 +34,7 @@ HTML runs in a sandbox:
 
 Give an HTML page a `<title>`, which becomes the title of the artifact.
 
-**Look for secrets in every file you are about to publish**: passwords, tokens, keys, internal addresses, and personal data. Include HTML comments and data that is embedded in scripts and source maps. In a folder, the CLI skips hidden files, `node_modules`, and symbolic links, and nothing else. When you find something, show the owner where it is and wait for a decision. When it is only in the material that you worked from, leave it out and tell the owner.
+**Look for secrets in every file you are about to publish**: passwords, tokens, keys, internal addresses, and personal data. Include HTML comments and data that is embedded in scripts and source maps. In a folder, the CLI skips hidden files, `node_modules`, and symbolic links, and nothing else. The names of files and folders are public too, and a folder without a page to open gets its own name as the title. When you find something, show the owner where it is and wait for a decision. When it is only in the material that you worked from, leave it out and tell the owner.
 
 ## 3. Publish
 
@@ -50,11 +50,11 @@ To change an artifact that is already published, publish a **revision** to its l
 artiflow publish <path> --artifact <link> --json
 ```
 
-Publish a revision when the owner wants a change to something that already has a link, including one from earlier in this conversation. Publish a new artifact for anything else. To find an older artifact, run `artiflow list --search <text> --json`. Ask the owner when more than one fits.
+Publish a revision when the owner wants a change to something that already has a link, including one from earlier in this conversation. Publish a new artifact for anything else. To find an older artifact, run `artiflow list --search <text> --json`, which searches titles. Ask the owner for the link unless exactly one fits.
 
-A revision replaces all files, so publish the complete folder again. It keeps the title and the tags. Add `--title` only to rename the artifact. Anyone who has the link can still open the earlier revisions, so tell the owner when a correction matters for that reason.
+A revision replaces all files, so publish the complete folder again, with the same `--entry` if it had one. It keeps the title and the tags. Add `--title` only to rename the artifact. Anyone who has the link can still open the earlier revisions, so tell the owner when a correction matters for that reason.
 
-The CLI records the repository, the branch, and the folder name for the owner's own list. Visitors never see them.
+The CLI also records the repository, the branch, and the name of the current folder. Only the owner sees this record.
 
 ## 4. Report the link
 
@@ -74,6 +74,6 @@ The first time that you publish for the owner in a conversation, say that anyone
 
 Deletion is permanent. It removes every revision, and all links stop working.
 
-1. Run `artiflow delete <link>`. Without `--yes`, it deletes nothing, names the artifact, and exits with an error.
+1. Run `artiflow delete <link> < /dev/null`. It deletes nothing, names the artifact, and exits with an error.
 2. Tell the owner that exact title, and ask whether to delete it.
 3. After a clear yes, run `artiflow delete <link> --yes`.

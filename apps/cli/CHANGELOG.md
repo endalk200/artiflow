@@ -2,9 +2,9 @@
 
 ## 0.5.0
 
-Artiflow starts over in this version. You now host it yourself in your own Cloudflare account, and anyone who has the link to an artifact can open it. Nothing carries over from 0.4.0 or earlier: those versions do not work with the new server, and this version does not work with the old one.
+Artiflow starts over in this version. You now host it yourself in your own Cloudflare account, and anyone who has the link to an artifact can open it. Nothing carries over from version 0.4.0 or earlier on npm: those versions do not work with the new server, and this version does not work with the old one. If you already host the new Artiflow from this repository, update it as the README describes. Your artifacts stay.
 
-- Publish a file or a folder with `artiflow publish`, and get a link to its page and a link to the content alone.
+- Publish a file or a folder with `artiflow publish`, and get a link to its page. When it has a page or a file to open, you also get a link to the content alone.
 - Publish a revision with `artiflow publish <path> --artifact <link>`, and keep the links that you already shared.
 - Find artifacts with `artiflow list`, by title, tag, repository, branch, or folder. Remove one with `artiflow delete`.
 - Connect with `artiflow auth login <address>` and approve the CLI in your browser. In CI, set `ARTIFLOW_URL` and `ARTIFLOW_TOKEN`.
