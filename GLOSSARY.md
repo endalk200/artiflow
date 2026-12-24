@@ -17,7 +17,7 @@ The address of the artifact alone, with no Artiflow page around it, for full-win
 _Avoid_: Raw link, file URL
 
 **Revision**:
-One immutable published state of an artifact. An artifact starts with one revision and can gain more.
+One immutable published state of an artifact's files. An artifact starts with one revision and can gain more, while its title, tags, and source belong to the artifact as a whole.
 _Avoid_: Version, overwrite
 
 **Source**:
@@ -43,3 +43,11 @@ _Avoid_: Owner secret, API key, session
 **Publish**:
 To create a new artifact, or to add a revision to an artifact that is named explicitly.
 _Avoid_: Push, upload, deploy
+
+**Release**:
+A numbered state of Artiflow itself that people can install. It covers both the CLI and the server.
+_Avoid_: Publish, revision
+
+**Artiflow Skill**:
+The instructions that teach a coding agent to use Artiflow when the owner asks it to. It never makes an agent publish on its own initiative.
+_Avoid_: Plugin, automatic publisher
