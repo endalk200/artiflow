@@ -1,5 +1,18 @@
 # artiflow
 
+## 0.5.0
+
+Artiflow starts over in this version. You now host it yourself in your own Cloudflare account, and anyone who has the link to an artifact can open it. Nothing carries over from 0.4.0 or earlier: those versions do not work with the new server, and this version does not work with the old one.
+
+- Publish a file or a folder with `artiflow publish`, and get a link to its page and a link to the content alone.
+- Publish a revision with `artiflow publish <path> --artifact <link>`, and keep the links that you already shared.
+- Find artifacts with `artiflow list`, by title, tag, repository, branch, or folder. Remove one with `artiflow delete`.
+- Connect with `artiflow auth login <address>` and approve the CLI in your browser. In CI, set `ARTIFLOW_URL` and `ARTIFLOW_TOKEN`.
+- When the CLI and the server do not fit together, the CLI says which one to update.
+- Install the Artiflow Skill to let a coding agent publish for you when you ask: `npx skills add endalk200/artiflow --skill artiflow`.
+
+To install or update the server, follow the [README](https://github.com/endalk200/artiflow/blob/v0.5.0/README.md).
+
 ## 0.4.0
 
 ### Minor Changes
