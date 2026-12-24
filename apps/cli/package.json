@@ -1,0 +1,33 @@
+{
+  "name": "artiflow",
+  "version": "0.4.0",
+  "description": "Publish artifacts to your own Artiflow and get a link",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/endalk200/artiflow.git",
+    "directory": "apps/cli"
+  },
+  "bin": {
+    "artiflow": "dist/bin.js"
+  },
+  "files": [
+    "dist/bin.js",
+    "LICENSE",
+    "README.md"
+  ],
+  "type": "module",
+  "scripts": {
+    "build": "bun build src/bin.ts --target=node --outfile=dist/bin.js",
+    "check-types": "tsc -p tsconfig.json",
+    "test": "vitest run"
+  },
+  "devDependencies": {
+    "@artiflow/contract": "workspace:*",
+    "@effect/platform-node": "4.2.2",
+    "effect": "4.2.2"
+  },
+  "engines": {
+    "node": ">=22.19.0"
+  }
+}

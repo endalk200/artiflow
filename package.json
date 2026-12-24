@@ -1,0 +1,36 @@
+{
+  "name": "artiflow-workspace",
+  "private": true,
+  "license": "MIT",
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "type": "module",
+  "scripts": {
+    "dev": "turbo run dev",
+    "build": "turbo run build",
+    "test": "turbo run test",
+    "check-types": "turbo run check-types",
+    "lint": "effect-tsgo oxlint",
+    "lint:fix": "effect-tsgo oxlint --fix",
+    "format": "oxfmt",
+    "format:check": "oxfmt --check",
+    "artiflow": "bun apps/cli/src/bin.ts"
+  },
+  "devDependencies": {
+    "@effect/tsgo": "0.79.0",
+    "@effect/vitest": "4.2.2",
+    "@types/node": "22.20.8",
+    "oxfmt": "0.84.0",
+    "oxlint": "1.98.0",
+    "oxlint-tsgolint": "7.1.2000",
+    "turbo": "2.11.17",
+    "typescript": "7.1.2",
+    "vitest": "5.1.2"
+  },
+  "engines": {
+    "node": ">=22.19.0"
+  },
+  "packageManager": "bun@1.4.4"
+}

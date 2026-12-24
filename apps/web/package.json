@@ -1,0 +1,38 @@
+{
+  "name": "@artiflow/web",
+  "version": "0.0.0",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "scripts": {
+    "dev": "vite build && wrangler d1 migrations apply DB --local && bun run --parallel dev:ui dev:worker",
+    "dev:ui": "vite build --watch",
+    "dev:worker": "wrangler dev",
+    "build": "vite build",
+    "deploy": "vite build && wrangler d1 migrations apply DB --remote && wrangler deploy",
+    "check-types": "tsc -p tsconfig.json",
+    "test": "vite build --bypass-lock --outDir .wrangler/test-interface && vitest run"
+  },
+  "dependencies": {
+    "@artiflow/contract": "workspace:*",
+    "@effect/atom-react": "4.2.2",
+    "@effect/sql-d1": "4.2.2",
+    "@tanstack/react-router": "1.172.1",
+    "better-auth": "1.7.32",
+    "effect": "4.2.2",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "scheduler": "0.28.0"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "5.20261217.1",
+    "@tailwindcss/vite": "4.3.5",
+    "@types/react": "19.3.4",
+    "@types/react-dom": "19.3.0",
+    "@vitejs/plugin-react": "6.4.0",
+    "playwright-core": "1.66.1",
+    "tailwindcss": "4.3.5",
+    "vite": "8.4.6",
+    "wrangler": "4.177.0"
+  }
+}
