@@ -1,3 +1,4 @@
+import { request } from "node:http"
 import { afterAll, beforeAll, describe, expect, it } from "vitest"
 import {
   approveDevice,
@@ -107,6 +108,28 @@ describe("CLI tokens", () => {
     await expect(rpc(origin, cli, (client) => client.CancelCliToken({ id: "x" }))).rejects.toMatchObject({
       _tag: "Unauthorized",
     })
+  })
+})
+
+describe("an address without encryption", () => {
+  const visit = (path: string, host: string) =>
+    new Promise<{ status: number | undefined; location: string | undefined }>((resolve, reject) => {
+      request(`${origin}${path}`, { headers: { host } }, (response) => {
+        response.resume()
+        resolve({ status: response.statusCode, location: response.headers.location })
+      })
+        .on("error", reject)
+        .end()
+    })
+
+  it.each(["/", "/connect?user_code=AB", "/api/auth/get-session", "/c/x/"])("is redirected: %s", async (path) => {
+    const { status, location } = await visit(path, "artiflow.example.com")
+    // The local server rewrites the scheme of the address on its way out, so only the live site shows https here.
+    expect([status, location?.replace(/^https?:/, "")]).toEqual([308, `//artiflow.example.com${path}`])
+  })
+
+  it("still works on this computer, where development happens", async () => {
+    expect((await visit("/", "localhost")).status).toBe(200)
   })
 })
 

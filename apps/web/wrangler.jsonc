@@ -8,7 +8,9 @@
   "assets": {
     "directory": "./dist",
     "not_found_handling": "single-page-application",
-    "run_worker_first": ["/api/*", "/c/*"],
+    "binding": "ASSETS",
+    // The Worker sees every page request, so that it can send http:// to https://.
+    "run_worker_first": ["/*", "!/assets/*"],
   },
   "vars": {
     // How many files one artifact may contain.
