@@ -18,6 +18,7 @@ import {
   Notice,
   PageHeader,
 } from "../components.tsx"
+import { useNow } from "../useNow.ts"
 import { formatAge, formatCount, formatDateTime, formatSize } from "../format.ts"
 
 const FILTER_NAMES = { tag: "Tag", repository: "Repository", branch: "Branch", directory: "Folder" } as const
@@ -89,7 +90,15 @@ function SearchBox({ value }: { readonly value: string }) {
 
 const columnsClass = "grid gap-x-6 @4xl:grid-cols-[minmax(0,1fr)_minmax(0,17rem)_4.5rem_6.5rem_4.5rem]"
 
-function ArtifactRow({ artifact, onDelete }: { readonly artifact: ArtifactSummary; readonly onDelete: () => void }) {
+function ArtifactRow({
+  artifact,
+  now,
+  onDelete,
+}: {
+  readonly artifact: ArtifactSummary
+  readonly now: number
+  readonly onDelete: () => void
+}) {
   return (
     <li
       className={`${columnsClass} relative gap-y-2 py-4 transition-colors before:absolute before:-inset-x-4 before:inset-y-0 before:-z-10 before:transition-colors hover:before:bg-raised/60 @max-4xl:pr-20`}
@@ -137,7 +146,7 @@ function ArtifactRow({ artifact, onDelete }: { readonly artifact: ArtifactSummar
           title={formatDateTime(artifact.createdAt)}
           className="relative z-10 self-start justify-self-start"
         >
-          {formatAge(artifact.createdAt)}
+          {formatAge(artifact.createdAt, now)}
         </time>
       </div>
       <div className="z-10 flex justify-end self-start @max-4xl:absolute @max-4xl:top-2 @max-4xl:right-0 @4xl:-my-1.5">
@@ -189,6 +198,7 @@ function EmptyList({ filtered }: { readonly filtered: boolean }) {
 function ArtifactList({ filter }: { readonly filter: ArtifactFilter }) {
   const [result, loadMore] = useAtom(artifactsAtom(filter))
   const [deleting, setDeleting] = useState<ArtifactSummary>()
+  const now = useNow()
   return (
     <>
       {AsyncResult.builder(result)
@@ -206,7 +216,7 @@ function ArtifactList({ filter }: { readonly filter: ArtifactFilter }) {
               </div>
               <ul className="isolate divide-y divide-line border-b border-line @max-4xl:border-t">
                 {artifacts.map((artifact) => (
-                  <ArtifactRow key={artifact.id} artifact={artifact} onDelete={() => setDeleting(artifact)} />
+                  <ArtifactRow key={artifact.id} artifact={artifact} now={now} onDelete={() => setDeleting(artifact)} />
                 ))}
               </ul>
               {pages.at(-1)?.nextCursor !== null && (
@@ -243,7 +253,7 @@ export function ArtifactsPage() {
                 to="/"
                 search={({ [name]: _, ...others }) => others}
                 aria-label={`Remove filter: ${FILTER_NAMES[name]} ${filter[name]}`}
-                className="inline-flex h-7 items-center gap-2 rounded-md bg-tint px-2.5 font-medium break-all text-on-tint hover:opacity-80"
+                className="inline-flex min-h-7 items-center py-1 gap-2 rounded-md bg-tint px-2.5 font-medium break-all text-on-tint hover:opacity-80"
               >
                 <span className="font-normal opacity-75">{FILTER_NAMES[name]}</span>
                 {filter[name]}

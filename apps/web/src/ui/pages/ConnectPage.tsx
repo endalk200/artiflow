@@ -4,7 +4,7 @@ import { useNavigate, useSearch } from "@tanstack/react-router"
 import { AsyncResult } from "effect/reactivity"
 import { useState } from "react"
 import { answerDeviceAtom, deviceRequestAtom } from "../api.ts"
-import { Button, ErrorText, inputClass, LoadingRows, Notice, PageHeader } from "../components.tsx"
+import { Button, Commands, ErrorText, inputClass, LoadingRows, Notice, PageHeader } from "../components.tsx"
 
 const displayCode = (code: string) => (code.length === 8 ? `${code.slice(0, 4)}-${code.slice(4)}` : code)
 
@@ -13,13 +13,16 @@ function EnterCode() {
   const [code, setCode] = useState("")
   return (
     <form
-      className="max-w-sm"
+      className="max-w-md"
       onSubmit={(event) => {
         event.preventDefault()
         void navigate({ search: { user_code: code.replace(/[^a-z0-9]/gi, "").toUpperCase() } })
       }}
     >
-      <PageHeader title="Connect a CLI" description="Run artiflow auth login in a terminal to get a code." />
+      <PageHeader title="Connect a CLI" description="Run this in a terminal to get a code:" />
+      <div className="-mt-3 mb-7">
+        <Commands lines={[`artiflow auth login ${location.origin}`]} />
+      </div>
       <label className="block text-[13px] font-medium" htmlFor="code">
         Enter the code that the CLI shows
       </label>
