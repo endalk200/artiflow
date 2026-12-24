@@ -8,7 +8,7 @@ export const formatDateTime = (millis: number) => dateTimeFormat.format(millis)
 
 const ageFormat = new Intl.RelativeTimeFormat(undefined, { numeric: "auto", style: "short" })
 /** How long ago something happened, or its date when that was more than a week ago. */
-export const formatAge = (millis: number, now = Date.now()) => {
+export const formatAge = (millis: number, now: number) => {
   const minutes = Math.floor((now - millis) / 60_000)
   if (minutes < 1) return ageFormat.format(0, "second")
   if (minutes < 60) return ageFormat.format(-minutes, "minute")
@@ -17,7 +17,7 @@ export const formatAge = (millis: number, now = Date.now()) => {
   return formatDate(millis)
 }
 
-export const daysUntil = (millis: number, now = Date.now()) => Math.max(0, Math.ceil((millis - now) / DAY_MILLIS))
+export const daysUntil = (millis: number, now: number) => Math.max(0, Math.ceil((millis - now) / DAY_MILLIS))
 
 export const formatSize = (bytes: number) => {
   if (bytes < 1000) return `${bytes} B`

@@ -13,6 +13,7 @@ import {
   LoadingRows,
   PageHeader,
 } from "../components.tsx"
+import { useNow } from "../useNow.ts"
 import { daysUntil, formatCount, formatDate } from "../format.ts"
 
 const columnsClass = "grid items-center gap-x-6 @2xl:grid-cols-[minmax(0,1fr)_8rem_13rem_4.5rem]"
@@ -43,8 +44,16 @@ function CancelDialog({ token, onClose }: { readonly token: CliToken; readonly o
 /** A CLI has to connect again when its token expires, so the last two weeks stand out. */
 const EXPIRES_SOON_DAYS = 14
 
-function TokenRow({ token, onCancel }: { readonly token: CliToken; readonly onCancel: () => void }) {
-  const days = daysUntil(token.expiresAt)
+function TokenRow({
+  token,
+  now,
+  onCancel,
+}: {
+  readonly token: CliToken
+  readonly now: number
+  readonly onCancel: () => void
+}) {
+  const days = daysUntil(token.expiresAt, now)
   const soon = days <= EXPIRES_SOON_DAYS
   return (
     <li className={`${columnsClass} relative gap-y-1 py-3.5 @max-2xl:pr-20`}>
@@ -73,6 +82,7 @@ function TokenRow({ token, onCancel }: { readonly token: CliToken; readonly onCa
 export function TokensPage() {
   const tokens = useAtomValue(cliTokensAtom)
   const [cancelling, setCancelling] = useState<CliToken>()
+  const now = useNow()
   return (
     <>
       <PageHeader
@@ -99,7 +109,7 @@ export function TokensPage() {
               </div>
               <ul className="divide-y divide-line border-b border-line @max-2xl:border-t">
                 {list.map((token) => (
-                  <TokenRow key={token.id} token={token} onCancel={() => setCancelling(token)} />
+                  <TokenRow key={token.id} token={token} now={now} onCancel={() => setCancelling(token)} />
                 ))}
               </ul>
             </>

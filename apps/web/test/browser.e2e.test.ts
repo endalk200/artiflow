@@ -205,6 +205,34 @@ it.concurrent("reads filters and codes in the address as text, even when they lo
   await context.close()
 })
 
+it.concurrent("keeps relative dates true while the page stays open", async ({ expect }) => {
+  const file = [{ path: "a.txt", contentType: "text/plain", body: "a" }]
+  await publish(origin, owner, file, { title: "Left open" })
+  const context = await signedInContext()
+  await context.clock.install()
+  const { page } = await open(context, "/?search=left+open")
+  const date = page.getByRole("listitem").filter({ hasText: "Left open" }).locator("time")
+  await date.getByText("now").waitFor()
+  await context.clock.fastForward("02:01:00")
+  await expect.poll(() => date.textContent()).toBe("2 hr. ago")
+  await context.close()
+})
+
+it.concurrent("fits a long filter on a phone, and shows a complete command to connect a CLI", async ({ expect }) => {
+  const context = await signedInContext()
+  const { page } = await open(context, `/?branch=${"long-branch-name-".repeat(8)}`)
+  await page.setViewportSize({ width: 390, height: 780 })
+  const chip = page.getByRole("link", { name: /^Remove filter: Branch/ })
+  await chip.waitFor()
+  expect(await chip.evaluate((element) => element.scrollHeight > element.clientHeight)).toBe(false)
+  await shoot(page, "long-filter")
+
+  await page.getByRole("link", { name: "Connect a CLI" }).click()
+  await page.getByText(`artiflow auth login ${origin}`, { exact: true }).waitFor()
+  await shoot(page, "enter-code")
+  await context.close()
+})
+
 it.concurrent("shows a folder without an entry as a list of files", async ({ expect }) => {
   const artifact = await publish(
     origin,
