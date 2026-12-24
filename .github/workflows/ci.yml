@@ -44,3 +44,17 @@ jobs:
       - run: bun install --frozen-lockfile
       # The browser tests use the Google Chrome that this runner image already has.
       - run: bun run test
+
+  # The branch protection of main requires this one check, so jobs can be added or renamed without changing it.
+  gate:
+    name: Quality Gate
+    needs: [check, test]
+    # Without this, a failed job would skip the gate, and GitHub counts a skipped check as passed.
+    if: ${{ always() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - env:
+          CHECK: ${{ needs.check.result }}
+          TEST: ${{ needs.test.result }}
+        run: test "$CHECK" = success && test "$TEST" = success
