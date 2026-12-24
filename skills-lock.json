@@ -1,0 +1,124 @@
+{
+  "skills": {
+    "codebase-design": {
+      "commit": "a740dea99af5c90d10a7d2706a2789834a22788b",
+      "computedHash": "d8244fc73a2c234adcbe9ebe5e72f74dc763e8a4cd218504a17af93fd462cca2",
+      "skillPath": "skills/codebase-design/SKILL.md",
+      "source": "endalk200/skills",
+      "sourceType": "github"
+    },
+    "diagnosing-bugs": {
+      "commit": "a740dea99af5c90d10a7d2706a2789834a22788b",
+      "computedHash": "6477f51a0ad6c54568389230da03a8c550187382ad72ed5e0c54b7b37f796da1",
+      "skillPath": "skills/diagnosing-bugs/SKILL.md",
+      "source": "endalk200/skills",
+      "sourceType": "github"
+    },
+    "domain-modeling": {
+      "commit": "a740dea99af5c90d10a7d2706a2789834a22788b",
+      "computedHash": "70ac5843789d8e985adddb3f4d5ccb82526c97f8dfbc77bf0795ec8a25f90bcb",
+      "skillPath": "skills/domain-modeling/SKILL.md",
+      "source": "endalk200/skills",
+      "sourceType": "github"
+    },
+    "effect": {
+      "commit": "a740dea99af5c90d10a7d2706a2789834a22788b",
+      "computedHash": "8eed8b8093e98118f65647dce4fbcfb16e2e2cbe4df351ee88abdb588abd93aa",
+      "skillPath": "skills/effect/SKILL.md",
+      "source": "endalk200/skills",
+      "sourceType": "github"
+    },
+    "grill-me": {
+      "commit": "a740dea99af5c90d10a7d2706a2789834a22788b",
+      "computedHash": "2dd90eebd9e680c9acadd882de859a1328922368df098740d180155e0c0d3152",
+      "skillPath": "skills/grill-me/SKILL.md",
+      "source": "endalk200/skills",
+      "sourceType": "github"
+    },
+    "grill-with-docs": {
+      "commit": "a740dea99af5c90d10a7d2706a2789834a22788b",
+      "computedHash": "cd1a42b9f7a7254701160e896831286ae559bf659ef470e6fce913da46f9475c",
+      "skillPath": "skills/grill-with-docs/SKILL.md",
+      "source": "endalk200/skills",
+      "sourceType": "github"
+    },
+    "grilling": {
+      "commit": "a740dea99af5c90d10a7d2706a2789834a22788b",
+      "computedHash": "8f4ce00e6884019fdbc857da721162727aff66daa742f97e2f4ae0b5750aab12",
+      "skillPath": "skills/grilling/SKILL.md",
+      "source": "endalk200/skills",
+      "sourceType": "github"
+    },
+    "implement": {
+      "commit": "a740dea99af5c90d10a7d2706a2789834a22788b",
+      "computedHash": "3298b2f59134e5d973cb967eb9eac22d2016fd031c2ab7802b96af0f94a425b1",
+      "skillPath": "skills/implement/SKILL.md",
+      "source": "endalk200/skills",
+      "sourceType": "github"
+    },
+    "implement-spec": {
+      "commit": "a740dea99af5c90d10a7d2706a2789834a22788b",
+      "computedHash": "a8b7781415b80f769e66262e60d1db56185d03f336379497dafafa50408258ed",
+      "skillPath": "skills/implement-spec/SKILL.md",
+      "source": "endalk200/skills",
+      "sourceType": "github"
+    },
+    "improve-codebase-architecture": {
+      "commit": "a740dea99af5c90d10a7d2706a2789834a22788b",
+      "computedHash": "a16d22c4dbe3f72f10230a5ae4846270d07db54b02a774c7ae1d76cf4d9df399",
+      "skillPath": "skills/improve-codebase-architecture/SKILL.md",
+      "source": "endalk200/skills",
+      "sourceType": "github"
+    },
+    "investigate-library-upgrade": {
+      "commit": "a740dea99af5c90d10a7d2706a2789834a22788b",
+      "computedHash": "e86f4af5a9e24ed9db10de1960637d329b49592ad0189f6e116d5e50bfccc226",
+      "skillPath": "skills/investigate-library-upgrade/SKILL.md",
+      "source": "endalk200/skills",
+      "sourceType": "github"
+    },
+    "setup-skills": {
+      "commit": "a740dea99af5c90d10a7d2706a2789834a22788b",
+      "computedHash": "c27d65cee8d3f0bbbadd2704b41aeeeef84de87ad04ac039706ef534f6fc0279",
+      "skillPath": "skills/setup-skills/SKILL.md",
+      "source": "endalk200/skills",
+      "sourceType": "github"
+    },
+    "source-context": {
+      "commit": "a740dea99af5c90d10a7d2706a2789834a22788b",
+      "computedHash": "58100feb9c5f783e78c245f6c1a9473d6e0b9fb1d01962a5371d8a052a2d7641",
+      "skillPath": "skills/source-context/SKILL.md",
+      "source": "endalk200/skills",
+      "sourceType": "github"
+    },
+    "to-questionnaire": {
+      "commit": "a740dea99af5c90d10a7d2706a2789834a22788b",
+      "computedHash": "b5ebd41caaf08a3a330e7ea27e2c5fdd5bb08f9bad72ea833510ee89c75d1950",
+      "skillPath": "skills/to-questionnaire/SKILL.md",
+      "source": "endalk200/skills",
+      "sourceType": "github"
+    },
+    "to-spec": {
+      "commit": "a740dea99af5c90d10a7d2706a2789834a22788b",
+      "computedHash": "d17b20123684d01ba05026a2a59c76fa5ff9f17484126e462058d0a23a650a0d",
+      "skillPath": "skills/to-spec/SKILL.md",
+      "source": "endalk200/skills",
+      "sourceType": "github"
+    },
+    "to-tickets": {
+      "commit": "a740dea99af5c90d10a7d2706a2789834a22788b",
+      "computedHash": "4475d4640cff5de54f2abff4aea53396c8a81b2dcec5790445632a15a0ec8d25",
+      "skillPath": "skills/to-tickets/SKILL.md",
+      "source": "endalk200/skills",
+      "sourceType": "github"
+    },
+    "wayfinder": {
+      "commit": "a740dea99af5c90d10a7d2706a2789834a22788b",
+      "computedHash": "0b89707865cf5938f357694893e894992f9fca4d024cde8e0f6d425a5ef63fb7",
+      "skillPath": "skills/wayfinder/SKILL.md",
+      "source": "endalk200/skills",
+      "sourceType": "github"
+    }
+  },
+  "version": 2
+}
