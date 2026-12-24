@@ -18,7 +18,7 @@
     },
     "apps/cli": {
       "name": "artiflow",
-      "version": "0.4.0",
+      "version": "0.5.0",
       "bin": {
         "artiflow": "dist/bin.js",
       },

@@ -4,7 +4,7 @@ import { HttpClient, HttpClientError, HttpClientRequest, type HttpClientResponse
 import { CliFailure } from "./CliFailure.ts"
 
 const UPDATE_CLI = "Update the CLI: npm install --global artiflow@latest"
-const UPDATE_SERVER = "Update the server: https://github.com/endalk200/artiflow#install-artiflow"
+const UPDATE_SERVER = "Update the server: https://github.com/endalk200/artiflow#update-artiflow"
 
 /** What the server's answers have shown so far. "silent" means that it answered without stating a number. */
 type Evidence = "none" | "silent" | "fits" | "newer" | "older"

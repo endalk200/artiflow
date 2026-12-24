@@ -80,7 +80,7 @@ const against = async (
 }
 
 const UPDATE_CLI = "npm install --global artiflow@latest"
-const UPDATE_SERVER = "https://github.com/endalk200/artiflow#install-artiflow"
+const UPDATE_SERVER = "https://github.com/endalk200/artiflow#update-artiflow"
 const ID = "a".repeat(24)
 
 describe.concurrent.each([
@@ -127,7 +127,7 @@ it.concurrent("does not blame the versions when something else fails", async () 
   ]) {
     const { code, err } = await against(() => answer, ["list"])
     expect(code).toBe(1)
-    expect(err).not.toMatch(/npm install|#install-artiflow/)
+    expect(err).not.toMatch(/npm install|#update-artiflow/)
   }
 })
 

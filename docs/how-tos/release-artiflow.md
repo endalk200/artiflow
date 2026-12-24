@@ -9,7 +9,7 @@ Finish one release before you merge the next one. Until the tag exists, also lea
 1. Open a pull request that changes these three together:
    - The version in `apps/cli/package.json`. While the version is below 1.0, raise the minor version for a breaking change and the patch version for anything else.
    - `apps/cli/CHANGELOG.md`. Add a section whose heading is only the version, such as `## 0.5.0`. The section becomes the text of the GitHub Release.
-   - The release tag in the installation steps of `README.md`.
+   - The release tag in `README.md`, which the steps to install and to update Artiflow both name.
 2. Merge the pull request into `main`. The **Release** workflow starts, tests the repository, and packs the CLI.
 3. When the workflow asks for approval, check its commit and its version. Then approve the `npm-production` deployment on GitHub.
 4. Wait until the workflow has finished, and check that the new tag and the draft GitHub Release exist. If one is missing, read [Recover from a problem](#recover-from-a-problem) before you continue.
