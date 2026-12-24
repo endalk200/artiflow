@@ -198,6 +198,12 @@ const login = Command.make(
   },
   Effect.fn(function* (input) {
     const connections = yield* Connections
+    if (connections.usesEnvironmentToken && !input.printToken) {
+      return yield* new CliFailure({
+        reason:
+          "ARTIFLOW_TOKEN is set and would still be used after a login. Replace it with a new token, or unset it.",
+      })
+    }
     const known = Option.isSome(input.server) ? input.server : yield* connections.knownServer
     if (Option.isNone(known)) {
       return yield* new CliFailure({ reason: "Give the address of your Artiflow: artiflow auth login <address>" })
