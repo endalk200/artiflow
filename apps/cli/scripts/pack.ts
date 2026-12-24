@@ -41,10 +41,16 @@ try {
   const files = packed.files.map(({ path }) => path).toSorted((a, b) => (a < b ? -1 : 1))
   check(files.join() === FILES.join(), `The package has other files than expected: ${files.join(", ")}`)
 
-  // Everything is bundled, so that nothing else is downloaded onto the computers of the people who install the CLI.
-  const manifest = decodeManifest(readFileSync(join(cliRoot, "package.json"), "utf8"))
+  const home = join(temporary, "installed")
+  mkdirSync(home)
+  writeFileSync(join(home, "package.json"), "{}")
+  run(home, "npm", "install", "--ignore-scripts", "--no-audit", "--no-fund", join(output, packed.filename))
+  // Read from the installed package, because that is what people get.
+  const manifest = decodeManifest(readFileSync(join(home, "node_modules/artiflow/package.json"), "utf8"))
   const scripts = decodeScripts(manifest["scripts"] ?? {})
-  // publishConfig could change where the release workflow publishes to.
+  check(manifest["version"] === packed.version, `The package says that it is version ${String(manifest["version"])}`)
+  // Everything is bundled, so that nothing else is downloaded onto the computers of the people who install the CLI.
+  // And publishConfig could change where the release workflow publishes to.
   for (const field of ["dependencies", "optionalDependencies", "peerDependencies", "publishConfig"]) {
     check(manifest[field] === undefined, `The package must not have ${field}`)
   }
@@ -52,10 +58,6 @@ try {
     check(scripts[script] === undefined, `The package must not run a script when people install it: ${script}`)
   }
 
-  const home = join(temporary, "installed")
-  mkdirSync(home)
-  writeFileSync(join(home, "package.json"), "{}")
-  run(home, "npm", "install", "--ignore-scripts", "--no-audit", "--no-fund", join(output, packed.filename))
   const bin = join(home, "node_modules/.bin/artiflow")
   const version = run(home, bin, "--version")
   check(version === `artiflow v${packed.version}`, `The installed CLI says that it is "${version}"`)

@@ -121,6 +121,13 @@ jobs:
       VERSION: ${{ needs.package.outputs.version }}
       PACKAGE: ${{ github.workspace }}/release/artiflow-${{ needs.package.outputs.version }}.tgz
     steps:
+      # Before the download, because this action runs tools that read settings from the workspace.
+      # Staging needs npm 11.15 or later. This version of Node.js comes with npm 11.21.3.
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: 24.24.0
+          registry-url: https://registry.npmjs.org
+          package-manager-cache: false
       - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
         with:
           name: package
@@ -145,18 +152,12 @@ jobs:
           expect "The name, version and publishConfig" \
             "$(tar --extract --gzip --to-stdout --file "$PACKAGE" package/package.json | jq --compact-output '[.name, .version, .publishConfig]')" \
             "[\"artiflow\",\"$VERSION\",null]"
-      # Staging needs npm 11.15 or later. This version of Node.js comes with npm 11.21.3.
-      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
-        with:
-          node-version: 24.24.0
-          registry-url: https://registry.npmjs.org
-          package-manager-cache: false
       # Without --tag, npm refuses to make an older version the latest one.
       - name: Stage the package
         run: |
           mkdir "$RUNNER_TEMP/empty"
           cd "$RUNNER_TEMP/empty"
-          npm stage publish "$PACKAGE" --access public --provenance
+          npm stage publish "$PACKAGE" --registry https://registry.npmjs.org/ --access public --provenance
 
   github-release:
     name: Tag and draft the GitHub Release
