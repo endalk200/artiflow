@@ -2,6 +2,8 @@ import { Buffer } from "node:buffer"
 import { request } from "node:http"
 import {
   ArtiflowRpcs,
+  COMPATIBILITY_HEADER,
+  COMPATIBILITY_NUMBER,
   RPC_PATH,
   uploadPath,
   type ArtifactId,
@@ -76,13 +78,19 @@ export const redeemDevice = (origin: string, deviceCode: string, name = "laptop"
     },
   )
 
+/** What a CLI sends with every request. */
+export const withToken = (token: string): Credentials => ({
+  authorization: `Bearer ${token}`,
+  [COMPATIBILITY_HEADER]: String(COMPATIBILITY_NUMBER),
+})
+
 export const connectCli = async (origin: string, browser: Credentials, name = "laptop") => {
   const code = await requestDeviceCode(origin, name)
   const approval = await approveDevice(origin, browser, code.user_code)
   if (!approval.ok) throw new Error(`Approval failed: ${approval.status} ${await approval.text()}`)
   const response = await redeemDevice(origin, code.device_code, name)
   const { access_token } = (await response.json()) as { access_token: string }
-  return { response, cli: { authorization: `Bearer ${access_token}` } satisfies Credentials }
+  return { response, cli: withToken(access_token) }
 }
 
 export interface TestFile {

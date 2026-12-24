@@ -221,16 +221,16 @@ const logout = Command.make(
     }
     const { server, token } = yield* connections.saved
     const client = yield* connectTo(server, token)
-    const cancelled = yield* client.CancelOwnCliToken().pipe(
-      Effect.as(true),
-      // An already cancelled token needs no cancelling, so only an unreachable server is worth reporting.
-      Effect.catchTag("Unauthorized", () => Effect.succeed(true)),
-      Effect.orElseSucceed(() => false),
+    const problem = yield* client.CancelOwnCliToken().pipe(
+      // An already cancelled token needs no cancelling, so only another problem is worth reporting.
+      Effect.catchTag("Unauthorized", () => Effect.void),
+      explainFailures(server),
+      Effect.match({ onSuccess: () => undefined, onFailure: ({ reason }) => reason }),
     )
     yield* connections.forget
     yield* Console.log(`Disconnected from ${server}`)
-    if (!cancelled) {
-      yield* Console.error("The server could not be reached. Cancel this CLI's token on the CLI tokens page.")
+    if (problem !== undefined) {
+      yield* Console.error(`${problem}\nThis CLI's token may still work. Cancel it on the CLI tokens page.`)
     }
   }),
 ).pipe(Command.withDescription("Disconnect this CLI and cancel its token"))

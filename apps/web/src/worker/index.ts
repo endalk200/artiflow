@@ -4,6 +4,7 @@ import { Effect, Layer, Scheduler } from "effect"
 import { HttpRouter, HttpServer, HttpServerRequest, HttpServerResponse } from "effect/http"
 import { Access } from "./Access.ts"
 import { Artifacts } from "./Artifacts.ts"
+import { requireCompatibility } from "./compatibility.ts"
 import { ContentRoute } from "./content.ts"
 import { hideInternals } from "./internalErrors.ts"
 import { RpcRoute } from "./rpc.ts"
@@ -50,7 +51,8 @@ export default {
       url.protocol = "https:"
       return Promise.resolve(Response.redirect(url.href, 308))
     }
-    if (url.pathname.startsWith("/api/") || url.pathname.startsWith("/c/")) return app.handler(request)
+    if (url.pathname.startsWith("/api/")) return requireCompatibility(request, (accepted) => app.handler(accepted))
+    if (url.pathname.startsWith("/c/")) return app.handler(request)
     // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- DOM and Workers name the same types differently
     return env.ASSETS.fetch(request as never) as unknown as Promise<Response>
   },

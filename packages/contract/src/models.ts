@@ -2,7 +2,7 @@ import { Schema } from "effect"
 
 /** The opaque, unguessable identity of an artifact. It is also its link, so it must never be derived or sequential. */
 export const ArtifactId = Schema.String.pipe(
-  Schema.check(Schema.isPattern(/^[0-9A-Za-z]{24}$/, { message: "Expected an artifact id" })),
+  Schema.check(Schema.isPattern(/^[0-9A-Za-z]{24}$/u, { message: "Expected an artifact id" })),
   Schema.brand("ArtifactId"),
 )
 export type ArtifactId = typeof ArtifactId.Type
@@ -34,7 +34,7 @@ export const Title = Schema.String.pipe(Schema.check(Schema.isMinLength(1), Sche
 
 export const Tag = Schema.String.pipe(
   Schema.check(
-    Schema.isPattern(/^[a-z0-9][a-z0-9._-]{0,49}$/, {
+    Schema.isPattern(/^[a-z0-9][a-z0-9._-]{0,49}$/u, {
       message: "A tag uses lowercase letters, digits, '.', '_' or '-', and has at most 50 characters",
     }),
   ),
@@ -43,7 +43,7 @@ export const Tag = Schema.String.pipe(
 export const ArtifactFile = Schema.Struct({
   path: FilePath,
   size: Schema.Int.pipe(Schema.check(Schema.isGreaterThanOrEqualTo(0))),
-  contentType: Schema.String.pipe(Schema.check(Schema.isPattern(/^[\w.+-]+\/[\w.+-]+(; charset=utf-8)?$/))),
+  contentType: Schema.String.pipe(Schema.check(Schema.isPattern(/^[\w.+-]+\/[\w.+-]+(; charset=utf-8)?$/u))),
 })
 export type ArtifactFile = typeof ArtifactFile.Type
 

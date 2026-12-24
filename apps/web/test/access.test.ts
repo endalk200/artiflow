@@ -8,6 +8,7 @@ import {
   requestDeviceCode,
   rpc,
   signIn,
+  withToken,
   type Credentials,
 } from "./api.ts"
 import { startWorker } from "./startWorker.ts"
@@ -141,7 +142,7 @@ describe("a visitor", () => {
       _tag: "Unauthorized",
     })
     await expect(publish(origin, {}, [])).rejects.toMatchObject({ _tag: "Unauthorized" })
-    await expect(list({ authorization: "Bearer made-up" })).rejects.toMatchObject({ _tag: "Unauthorized" })
+    await expect(list(withToken("made-up"))).rejects.toMatchObject({ _tag: "Unauthorized" })
   })
 })
 
