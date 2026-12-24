@@ -1,0 +1,26 @@
+# Dependencies
+node_modules
+
+# Local secrets and environment
+.env
+.env.*
+!.env.example
+.dev.vars
+.dev.vars.*
+!.dev.vars.example
+*.pem
+
+# Build output and caches
+dist
+.turbo
+.wrangler
+.tanstack
+*.tsbuildinfo
+
+# Tests
+coverage
+test-results
+
+# Misc
+*.log
+.DS_Store

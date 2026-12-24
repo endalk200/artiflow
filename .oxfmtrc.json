@@ -1,0 +1,13 @@
+{
+  "$schema": "./node_modules/oxfmt/configuration_schema.json",
+  "semi": false,
+  "printWidth": 120,
+  "ignorePatterns": [
+    ".agents/**",
+    ".claude/**",
+    "skills-lock.json",
+    "assets/**",
+    "apps/cli/CHANGELOG.md",
+    "apps/web/dist/**"
+  ]
+}
