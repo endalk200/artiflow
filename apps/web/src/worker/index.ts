@@ -40,8 +40,20 @@ const app = HttpRouter.toWebHandler(
   ),
 )
 
+const LOCAL_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]"])
+
 export default {
-  fetch: (request: Request) => app.handler(request),
+  fetch: (request: Request): Promise<Response> => {
+    const url = new URL(request.url)
+    // Cloudflare also answers http://, where the owner secret and the links would travel unprotected.
+    if (url.protocol === "http:" && !LOCAL_HOSTS.has(url.hostname)) {
+      url.protocol = "https:"
+      return Promise.resolve(Response.redirect(url.href, 308))
+    }
+    if (url.pathname.startsWith("/api/") || url.pathname.startsWith("/c/")) return app.handler(request)
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- DOM and Workers name the same types differently
+    return env.ASSETS.fetch(request as never) as unknown as Promise<Response>
+  },
   scheduled: () =>
     Effect.runPromise(
       Effect.all([Artifacts.use((artifacts) => artifacts.cleanUp), Access.use((access) => access.cleanUp)], {
