@@ -28,7 +28,8 @@ const KIND_ICONS: Record<PreviewKind, LucideIcon> = {
 }
 
 function Preview({ artifact, file }: { readonly artifact: Artifact; readonly file: ArtifactFile }) {
-  const url = contentFilePath(artifact.id, file.path)
+  // The revision this page describes, because a newer one can have other files by now.
+  const url = contentFilePath(artifact.id, file.path, artifact.revision)
   switch (previewKind(file.contentType)) {
     case "page":
       return (
