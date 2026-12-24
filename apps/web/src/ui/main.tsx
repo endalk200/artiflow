@@ -12,7 +12,7 @@ import {
 import { Schema } from "effect"
 import { StrictMode } from "react"
 import { createRoot } from "react-dom/client"
-import { Notice } from "./components.tsx"
+import { FullPageNotice } from "./components.tsx"
 import { OwnerArea } from "./OwnerArea.tsx"
 import { ArtifactPage } from "./pages/ArtifactPage.tsx"
 import { ArtifactsPage } from "./pages/ArtifactsPage.tsx"
@@ -22,8 +22,10 @@ import "./styles.css"
 
 const rootRoute = createRootRoute({
   component: Outlet,
-  notFoundComponent: () => <Notice title="There is no page here">Check the address and try again.</Notice>,
-  errorComponent: () => <Notice title="Something went wrong">Reload the page to try again.</Notice>,
+  notFoundComponent: () => (
+    <FullPageNotice title="There is no page here">Check the address and try again.</FullPageNotice>
+  ),
+  errorComponent: () => <FullPageNotice title="Something went wrong">Reload the page to try again.</FullPageNotice>,
 })
 
 const decodeFilter = Schema.decodeUnknownOption(ArtifactFilter)

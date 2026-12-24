@@ -4,7 +4,7 @@ import { useNavigate, useSearch } from "@tanstack/react-router"
 import { AsyncResult } from "effect/reactivity"
 import { useState } from "react"
 import { answerDeviceAtom, deviceRequestAtom } from "../api.ts"
-import { Button, ErrorText, inputClass, Notice } from "../components.tsx"
+import { Button, ErrorText, inputClass, LoadingRows, Notice, PageHeader } from "../components.tsx"
 
 const displayCode = (code: string) => (code.length === 8 ? `${code.slice(0, 4)}-${code.slice(4)}` : code)
 
@@ -13,14 +13,14 @@ function EnterCode() {
   const [code, setCode] = useState("")
   return (
     <form
-      className="mx-auto max-w-sm space-y-3 py-16"
+      className="max-w-sm"
       onSubmit={(event) => {
         event.preventDefault()
         void navigate({ search: { user_code: code.replace(/[^a-z0-9]/gi, "").toUpperCase() } })
       }}
     >
-      <h1 className="text-2xl font-semibold">Connect a CLI</h1>
-      <label className="block text-sm text-muted" htmlFor="code">
+      <PageHeader title="Connect a CLI" description="Run artiflow auth login in a terminal to get a code." />
+      <label className="block text-[13px] font-medium" htmlFor="code">
         Enter the code that the CLI shows
       </label>
       <input
@@ -30,7 +30,7 @@ function EnterCode() {
         placeholder="ABCD-EFGH"
         value={code}
         onChange={(event) => setCode(event.target.value)}
-        className={`${inputClass} font-mono uppercase`}
+        className={`${inputClass} my-3 font-mono tracking-widest uppercase`}
       />
       <Button type="submit" kind="primary" className="w-full">
         Continue
@@ -50,26 +50,26 @@ function Approval({ userCode }: { readonly userCode: string }) {
     )
   }
   return AsyncResult.builder(request)
-    .onInitial(() => <p className="py-12 text-center text-muted">Loading…</p>)
+    .onInitial(() => <LoadingRows />)
     .onSuccess(({ status, client_id }) => {
       if (status !== "pending")
         return <Notice title="This code was already used">Run artiflow auth login again.</Notice>
       return (
-        <section className="mx-auto max-w-md py-12">
-          <h1 className="text-2xl font-semibold">Connect this CLI?</h1>
-          <dl className="mt-5 divide-y divide-line rounded-xl border border-line bg-surface text-sm">
-            <div className="flex justify-between gap-4 px-4 py-3">
+        <section className="max-w-md">
+          <PageHeader title="Connect this CLI?" description="Check that your terminal shows the same code." />
+          <dl className="rounded-xl border border-line bg-surface">
+            <div className="px-5 py-6 text-center">
+              <dt className="sr-only">Code</dt>
+              <dd className="font-mono text-3xl font-medium tracking-[0.12em]">{displayCode(userCode)}</dd>
+            </div>
+            <div className="flex justify-between gap-4 border-t border-line px-5 py-3.5 text-sm">
               <dt className="text-muted">Name</dt>
               <dd className="font-medium break-all">{client_id?.replace(CLI_CLIENT_PREFIX, "") ?? "Unknown"}</dd>
             </div>
-            <div className="flex justify-between gap-4 px-4 py-3">
-              <dt className="text-muted">Code</dt>
-              <dd className="font-mono font-medium">{displayCode(userCode)}</dd>
-            </div>
           </dl>
-          <p className="mt-4 text-sm text-muted">
-            Approve only if you just ran artiflow auth login and it shows the same code. This CLI will be able to
-            publish, list and delete your artifacts.
+          <p className="my-5 text-sm text-muted">
+            Approve only if you just ran artiflow auth login yourself. This CLI will be able to publish, list and delete
+            your artifacts.
           </p>
           {AsyncResult.builder(answer)
             .onErrorTag("AuthRefusal", (error) => <ErrorText>{error.message}</ErrorText>)
