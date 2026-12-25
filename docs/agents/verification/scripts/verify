@@ -1,0 +1,372 @@
+#!/usr/bin/env bash
+# Launches, drives and cleans up one disposable Artiflow. See ../README.md.
+set -euo pipefail
+
+usage() {
+  cat >&2 <<'USAGE'
+Usage: verify <run-id> <command>
+
+  launch                                  Build and start Artiflow with empty storage, then seed it
+  doctor                                  Say whether this run is healthy, without changing anything
+  cli [--computer <name>] <args...>       Run the built artiflow CLI
+  ci <token> <args...>                    Run the CLI with only ARTIFLOW_URL and ARTIFLOW_TOKEN, as CI does
+  terminal start [--computer <name>] <args...>   Run the CLI in a real terminal (tmux)
+  terminal keys <keys...>                 Type into that terminal, with the key names of tmux
+  terminal wait <regex>                   Wait until that terminal shows the text, and print the screen
+  terminal code                           Wait for the login code in that terminal, and print it
+  browser <args...>                       Drive Chrome. Run "browser help" for its commands
+  http <path> [curl options...]           Request a path and print the status, headers and body
+  id <title>                              Print the id of the artifact with exactly this title
+  cleanup                                 Stop what launch started and remove its data. Evidence stays
+USAGE
+  exit 2
+}
+die() {
+  echo "verify: $*" >&2
+  exit 1
+}
+
+scripts=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+root=$(cd "$scripts/../../../.." && pwd)
+run=${1:-}
+command=${2:-}
+[[ $run =~ ^[a-z0-9][a-z0-9-]{0,39}$ && -n $command ]] || usage
+shift 2
+
+evidence=$root/test-results/verification/$run
+state=$evidence/.state
+work=$state/finance
+# A name of its own per checkout and run, so that no other tmux server is touched.
+terminal=artiflow-verify-$run-$(printf %s "$root" | cksum | cut -d' ' -f1)
+secret="correct horse battery staple"
+
+# Set inside a git hook, for example, where they would point the git commands below at the real repository.
+# shellcheck disable=SC2046
+unset $(git rev-parse --local-env-vars)
+
+# ---- Processes ----
+
+# Each process leads its own group, so that its children stop with it.
+start_group() {
+  local name=$1
+  shift
+  set -m
+  nohup "$@" </dev/null >"$evidence/$name.log" 2>&1 &
+  echo $! >"$state/$name.pid"
+  set +m
+}
+
+# Every process that launch starts has the folder of this run in its command line. A number alone proves nothing,
+# because the system can give it to another process later.
+is_running() {
+  [[ -f $state/$1.pid && $(ps -ww -o command= -p "$(cat "$state/$1.pid")" 2>/dev/null) == *"$state"* ]]
+}
+
+group_belongs_to_run() {
+  ps -ax -ww -o pgid= -o command= |
+    GROUP=$1 STATE=$state awk '$1 == ENVIRON["GROUP"] && index($0, ENVIRON["STATE"]) { found = 1 } END { exit !found }'
+}
+
+stop_group() {
+  local group
+  [[ -f $state/$1.pid ]] || return 0
+  group=$(cat "$state/$1.pid")
+  kill -0 -- "-$group" 2>/dev/null || return 0
+  if ! group_belongs_to_run "$group"; then
+    echo "verify: left process group $group alone, because it does not belong to this run" >&2
+    return 0
+  fi
+  kill -- "-$group" 2>/dev/null || true
+  for _ in $(seq 50); do
+    kill -0 -- "-$group" 2>/dev/null || return 0
+    sleep 0.1
+  done
+  kill -KILL -- "-$group" 2>/dev/null || true
+  sleep 0.5
+  if group_belongs_to_run "$group"; then
+    echo "verify: the $1 still runs in process group $group" >&2
+    return 1
+  fi
+}
+
+# ---- Tools ----
+
+# The environment is replaced, because a real ARTIFLOW_TOKEN would send these commands to a real Artiflow.
+computer=seed
+artiflow() {
+  (cd "$work" && env -u ARTIFLOW_URL -u ARTIFLOW_TOKEN ARTIFLOW_CONFIG_DIR="$state/computers/$computer" \
+    node "$state/artiflow.js" "$@")
+}
+browser() { node "$scripts/browser.mjs" send "$state" "$@"; }
+
+# The interface is built once while Wrangler reloads the Worker, so any edit makes a run a mix of two builds.
+fingerprint() {
+  (cd "$root" && git ls-files -co --exclude-standard -- apps packages bun.lock ':!*/test/*' ':!*.md' |
+    while IFS= read -r file; do [[ ! -f $file ]] || echo "$file"; done |
+    git hash-object --stdin-paths | git hash-object --stdin)
+}
+
+# Runs one command and adds it, with everything it printed, to the transcript. The output goes through files, because
+# a process that lives on, such as the server of tmux, would keep a pipe open and never let the caller finish.
+recorded() {
+  local output status=0
+  output=$(mktemp -d "$state/output.XXXXXX")
+  # In a subshell, so that a command that gives up is still recorded.
+  # Without input, because a question from the CLI would not be seen here. Questions belong in the terminal command.
+  ("$@") </dev/null >"$output/out" 2>"$output/err" || status=$?
+  {
+    printf '\n$ verify %s %s\n' "$run" "$shown"
+    cat "$output/out" "$output/err"
+    echo "[exit $status]"
+  } >"$output/entry"
+  cat "$output/entry" >>"$evidence/transcript.txt"
+  cat "$output/out"
+  cat "$output/err" >&2
+  rm -r "$output"
+  return "$status"
+}
+
+# ---- Commands ----
+
+seed() {
+  cd "$work"
+  mkdir -p weekly-report/assets raw-data
+  # A repository with a known remote and branch, so that the source of each artifact is known.
+  git init -q -b trunk
+  git remote add origin https://git.example.com/acme/finance.git
+  cat >weekly-report/index.html <<'HTML'
+<!doctype html><title>Weekly report</title><link rel="stylesheet" href="assets/style.css">
+<h1>Weekly report</h1><p id="status">loading</p><script src="assets/app.js"></script>
+HTML
+  echo '#status { color: rgb(0, 128, 0) }' >weekly-report/assets/style.css
+  echo 'document.getElementById("status").textContent = "chart ready"' >weekly-report/assets/app.js
+  echo 'SECRET=1' >weekly-report/.env
+  echo '<!doctype html><title>Budget</title><h1>Budget, first draft</h1>' >budget-v1.html
+  echo '<!doctype html><title>Budget</title><h1>Budget, second draft</h1>' >budget-v2.html
+  echo 'collected in March' >raw-data/notes.txt
+  printf '\001\002' >raw-data/totals.bin
+  cat >invoice.pdf <<'PDF'
+%PDF-1.4
+1 0 obj <</Type /Catalog /Pages 2 0 R>> endobj
+2 0 obj <</Type /Pages /Kids [3 0 R] /Count 1>> endobj
+3 0 obj <</Type /Page /Parent 2 0 R /MediaBox [0 0 300 100] /Contents 4 0 R
+  /Resources <</Font <</F1 <</Type /Font /Subtype /Type1 /BaseFont /Helvetica>>>>>>>> endobj
+4 0 obj <</Length 40>> stream
+BT /F1 24 Tf 20 40 Td (Invoice 42) Tj ET
+endstream endobj
+trailer <</Root 1 0 R>>
+%%EOF
+PDF
+
+  artiflow publish raw-data --title "Raw data" --no-source
+  git symbolic-ref HEAD refs/heads/budget
+  artiflow publish budget-v1.html --tag report
+  artiflow publish budget-v2.html --artifact "$(id_of Budget)"
+  git symbolic-ref HEAD refs/heads/trunk
+  artiflow publish weekly-report --tag report --tag weekly
+}
+
+id_of() {
+  # shellcheck disable=SC2016
+  artiflow list --search "$1" --json | node -e '
+    const title = process.argv[1]
+    const { artifacts, hasMore } = JSON.parse(require("node:fs").readFileSync(0, "utf8"))
+    const found = artifacts.filter((artifact) => artifact.title === title)
+    if (found.length !== 1) {
+      const where = hasMore ? " among the latest 50 matches" : ""
+      console.error(`verify: ${found.length} artifacts have the title "${title}"${where}`)
+      process.exit(1)
+    }
+    console.log(found[0].id)' "$1"
+}
+
+# A second launch often runs other code, so its evidence must not mix with what is there.
+archive_evidence() {
+  local number=1 entry
+  [[ -n $(ls -A "$evidence" 2>/dev/null) ]] || return 0
+  while [[ -e $evidence/earlier-$number ]]; do ((++number)); done
+  mkdir "$evidence/earlier-$number"
+  for entry in "$evidence"/*; do
+    [[ $(basename "$entry") == earlier-* ]] || mv "$entry" "$evidence/earlier-$number/"
+  done
+}
+
+launch() {
+  [[ ! -e $state ]] || die "run $run is already launched. Run cleanup first, or choose another run id."
+  [[ -d $root/apps/web/node_modules ]] || die "dependencies are missing. Run: bun install"
+  archive_evidence
+  mkdir -p "$work"
+  trap 'echo "verify: launch failed. Read the logs in $evidence" >&2; cleanup' EXIT
+  export WRANGLER_SEND_METRICS=false WRANGLER_HIDE_BANNER=true
+
+  local port
+  port=$(node -e 'const s = require("node:net").createServer().listen(0, () => { console.log(s.address().port); s.close() })')
+  local origin=http://localhost:$port
+  echo "$origin" >"$state/origin"
+  fingerprint >"$state/fingerprint"
+  echo "Launched $(date -u +%FT%TZ) at $(git -C "$root" describe --always --dirty), build $(cat "$state/fingerprint")" \
+    >"$evidence/transcript.txt"
+  : >"$evidence/seed.log"
+  # Given with --env-file, so that Wrangler does not read the developer's own apps/web/.dev.vars.
+  echo "ARTIFLOW_OWNER_SECRET=\"$secret\"" >"$state/vars"
+
+  # The steps do not depend on each other, so they run side by side.
+  echo "Building"
+  cd "$root/apps/web"
+  start_group browser node "$scripts/browser.mjs" host "$state" "$evidence" "$origin"
+  node_modules/.bin/vite build --bypass-lock --outDir "$state/interface" >"$evidence/build-interface.log" 2>&1 &
+  local interface=$!
+  (cd ../cli && bun build src/bin.ts --target=node --outfile="$state/artiflow.js") >"$evidence/build-cli.log" 2>&1 &
+  local cli=$!
+  CI=1 node_modules/.bin/wrangler d1 migrations apply DB --local --persist-to "$state/storage" \
+    >"$evidence/migrations.log" 2>&1 </dev/null &
+  local migrations=$!
+  wait "$interface" || die "the interface did not build"
+  wait "$cli" || die "the CLI did not build"
+  wait "$migrations" || die "the migrations failed"
+
+  echo "Starting"
+  start_group server node_modules/.bin/wrangler dev --port "$port" --inspector-port 0 --persist-to "$state/storage" \
+    --assets "$state/interface" --env-file "$state/vars" --show-interactive-dev-session=false
+  local tries=0
+  # The log proves that this server owns the port, and not another program that took it during the build.
+  until grep -q "Ready on $origin" "$evidence/server.log" && [[ -f $state/browser.json ]] &&
+    curl -fs --max-time 5 "$origin/api/auth/get-session" >/dev/null; do
+    is_running server || die "the server stopped"
+    is_running browser || die "the browser stopped"
+    ((++tries < 120)) || die "the server or the browser did not start within a minute"
+    sleep 0.5
+  done
+
+  echo "Signing in, connecting the CLI and publishing the seed artifacts"
+  browser session "$secret" >/dev/null
+  artiflow auth login "$origin" --no-browser --name "seed laptop" >"$evidence/seed.log" 2>&1 &
+  local login=$! code=""
+  until [[ -n $code ]]; do
+    kill -0 "$login" 2>/dev/null || die "the CLI could not start a login"
+    sleep 0.2
+    code=$(sed -n 's/.*user_code=\([A-Z0-9]*\).*/\1/p' "$evidence/seed.log")
+  done
+  browser approve "$code" >/dev/null
+  wait "$login"
+  (seed) >>"$evidence/seed.log" 2>&1
+
+  trap - EXIT
+  echo "Ready at $origin"
+  echo "Owner secret: $secret"
+  echo "CLI folder:   $work"
+  echo "Evidence:     $evidence"
+}
+
+doctor() {
+  local healthy=0
+  report() {
+    if [[ $1 == 0 ]]; then echo "ok    $2"; else
+      echo "FAIL  $2. $3"
+      healthy=1
+    fi
+  }
+  check() { "$@" >/dev/null 2>&1 && echo 0 || echo 1; }
+  report "$(check is_running server)" "server process runs" "Read $evidence/server.log"
+  report "$(check is_running browser)" "browser process runs" "Read $evidence/browser.log"
+  report "$(check test "$(fingerprint)" = "$(cat "$state/fingerprint")")" "build matches the source" \
+    "The source changed after launch. Run cleanup, then launch"
+  # Only this run's own database knows this token, so another server on the port would refuse it.
+  report "$(check artiflow auth status)" "$(cat "$state/origin") is this run's server and accepts its CLI token" \
+    "Run cleanup, then launch"
+  report "$(check browser session)" "owner browser is signed in" \
+    "Sign in at / with the owner secret: $secret"
+  return "$healthy"
+}
+
+run_terminal() {
+  command -v tmux >/dev/null || die "terminal needs tmux"
+  local action=${1:-}
+  shift || true
+  case $action in
+    start)
+      if [[ ${1:-} == --computer ]]; then
+        computer=$2
+        shift 2
+      fi
+      local line
+      printf -v line '%q ' env -u ARTIFLOW_URL -u ARTIFLOW_TOKEN "ARTIFLOW_CONFIG_DIR=$state/computers/$computer" \
+        node "$state/artiflow.js" "$@"
+      tmux -L "$terminal" kill-server 2>/dev/null || true
+      # Sleeps at the end, so that the last screen can still be read after the CLI has exited.
+      # The line is written for bash, and tmux would give it to the shell of the user.
+      SHELL=$BASH tmux -L "$terminal" -f /dev/null new-session -d -x 120 -y 40 -c "$work" \
+        "$line; echo \"[exit \$?]\"; sleep 86400"
+      ;;
+    keys) tmux -L "$terminal" send-keys "$@" ;;
+    wait) wait_for_terminal "${1:-}" ;;
+    code) wait_for_terminal 'user_code=' | sed -n 's/.*user_code=\([A-Z0-9]*\).*/\1/p' ;;
+    *) usage ;;
+  esac
+}
+
+wait_for_terminal() {
+  local screen=""
+  for _ in $(seq 100); do
+    # Command substitution drops the empty lines at the end of the screen.
+    screen=$(tmux -L "$terminal" capture-pane -p) || return 1
+    if grep -Eq -- "$1" <<<"$screen"; then
+      echo "$screen"
+      return 0
+    fi
+    sleep 0.2
+  done
+  echo "$screen"
+  die "the terminal did not show: $1"
+}
+
+cleanup() {
+  if [[ ! -d $state ]]; then
+    echo "Nothing to clean up: run $run is not launched"
+    return 0
+  fi
+  stop_group browser &
+  local browser=$! failed=0
+  stop_group server || failed=1
+  wait "$browser" || failed=1
+  # Its records are kept, so that cleanup can be tried again.
+  ((failed == 0)) || die "cleanup did not finish"
+  ! command -v tmux >/dev/null || tmux -L "$terminal" kill-server 2>/dev/null || true
+  rm -f "${TMUX_TMPDIR:-/tmp}/tmux-$(id -u)/$terminal"
+  rm -rf "$state"
+  echo "Cleaned up. Evidence: $evidence"
+}
+
+printf -v shown '%q ' "$command" "$@"
+[[ $command == launch || $command == cleanup || -d $state ]] || die "run $run is not launched"
+
+case $command in
+  launch) launch ;;
+  cleanup) cleanup ;;
+  doctor) recorded doctor ;;
+  cli)
+    if [[ ${1:-} == --computer ]]; then
+      computer=$2
+      shift 2
+    fi
+    recorded artiflow "$@"
+    ;;
+  ci)
+    token=${1:-}
+    shift || usage
+    cd "$work"
+    recorded env ARTIFLOW_URL="$(cat "$state/origin")" ARTIFLOW_TOKEN="$token" \
+      ARTIFLOW_CONFIG_DIR="$state/computers/ci-without-a-saved-connection" node "$state/artiflow.js" "$@"
+    ;;
+  terminal) recorded run_terminal "$@" ;;
+  browser) recorded browser "$@" ;;
+  http)
+    path=${1:-}
+    shift || usage
+    # An id that was not found leaves a hole like this, and its 404 would look like proof of a deletion.
+    [[ $path == /* && $path != *//* && $path != */@* ]] || die "$path is not a path. Was an id empty?"
+    recorded curl -sS -i "$@" "$(cat "$state/origin")$path"
+    ;;
+  id) id_of "${1:-}" ;;
+  *) usage ;;
+esac
