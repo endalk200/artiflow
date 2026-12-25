@@ -6,20 +6,26 @@ import { promisify } from "node:util"
 import { unstable_startWorker } from "wrangler"
 
 const run = promisify(execFile)
-const webRoot = new URL("..", import.meta.url).pathname
+export const webRoot = new URL("..", import.meta.url).pathname
 
 export const OWNER_SECRET = "correct horse battery staple"
+
+/** Creates an empty local database and file store in a folder of its own. */
+export const createState = async () => {
+  const state = await mkdtemp(join(tmpdir(), "artiflow-test-"))
+  await run("npx", ["wrangler", "d1", "migrations", "apply", "DB", "--local", "--persist-to", state], {
+    cwd: webRoot,
+    env: { ...process.env, CI: "1" },
+  })
+  return state
+}
 
 /** Runs the real Worker on a free port, with an empty local database and file store of its own. */
 export const startWorker = async (
   vars: Record<string, string> = {},
   options: { readonly withInterface?: boolean } = {},
 ) => {
-  const state = await mkdtemp(join(tmpdir(), "artiflow-test-"))
-  await run("npx", ["wrangler", "d1", "migrations", "apply", "DB", "--local", "--persist-to", state], {
-    cwd: webRoot,
-    env: { ...process.env, CI: "1" },
-  })
+  const state = await createState()
   const assets = options.withInterface === true ? join(webRoot, ".wrangler/test-interface") : join(state, "assets")
   if (options.withInterface !== true) {
     await mkdir(assets)

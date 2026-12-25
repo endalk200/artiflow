@@ -1,10 +1,8 @@
-import { ArtifactId, FilePath, RevisionNumber } from "@artiflow/contract"
-import type { R2Range } from "@cloudflare/workers-types"
+import { ArtifactId, RevisionNumber } from "@artiflow/contract"
 import { Effect, Option, Schema } from "effect"
 import { HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/http"
 import { Artifacts } from "./Artifacts.ts"
 import { hideInternals } from "./internalErrors.ts"
-import { Storage } from "./Storage.ts"
 
 const PREFIX = "/c/"
 
@@ -83,17 +81,17 @@ const notFound = HttpServerResponse.text("Not found", {
 
 const serve = Effect.gen(function* () {
   const artifacts = yield* Artifacts
-  const storage = yield* Storage
   const request = yield* HttpServerRequest.HttpServerRequest
   const web = yield* HttpServerRequest.toWeb(request)
 
   const url = new URL(web.url)
   const target = Option.getOrUndefined(parseTarget(url.pathname))
   if (target === undefined) return notFound
-  const artifact = yield* hideInternals(artifacts.get(target.id, target.revision)).pipe(
+  const opened = yield* hideInternals(artifacts.open(target.id, target.revision)).pipe(
     Effect.catchTag("ArtifactNotFound", () => Effect.undefined),
   )
-  if (artifact === undefined) return notFound
+  if (opened === undefined) return notFound
+  const { artifact } = opened
 
   const base = `${PREFIX}${artifact.id}${target.revision === undefined ? "" : `@${target.revision}`}/`
   if (target.path === "") {
@@ -133,13 +131,11 @@ const serve = Effect.gen(function* () {
   if (range._tag === "Part") headers["content-range"] = `bytes ${range.start}-${range.end}/${file.size}`
   if (request.method === "HEAD") return HttpServerResponse.fromWeb(new Response(null, { status, headers }))
 
-  const r2Range: R2Range | undefined = range._tag === "Part" ? { offset: range.start, length } : undefined
-  const address = { id: artifact.id, revision: artifact.revision, path: FilePath.make(file.path) }
-  const object = yield* hideInternals(storage.get(address, r2Range))
-  if (object === null) return notFound
-  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- DOM and Workers name the same stream differently
-  const body = object.body as unknown as ReadableStream
-  return HttpServerResponse.fromWeb(new Response(body, { status, headers }), { raw: true })
+  const part = range._tag === "Part" ? { offset: range.start, length } : undefined
+  return yield* hideInternals(opened.read(file.path, part)).pipe(
+    Effect.map((body) => HttpServerResponse.fromWeb(new Response(body, { status, headers }), { raw: true })),
+    Effect.catchTag("ArtifactNotFound", () => Effect.succeed(notFound)),
+  )
 })
 
 /** Serves an artifact on its own, without an Artiflow page around it. */
