@@ -1,3 +1,4 @@
+import { Buffer } from "node:buffer"
 import { rm } from "node:fs/promises"
 import { join } from "node:path"
 import { type FilePath, RevisionNumber } from "@artiflow/contract"
@@ -50,7 +51,7 @@ const run = <A, E>(use: (artifacts: Artifacts["Service"]) => Effect.Effect<A, E>
   opened.runtime.runPromise(Artifacts.use(use))
 
 const path = (name: string) => name as FilePath
-const incoming = (body: string) => ({ size: body.length, body: new Response(body).body })
+const incoming = (body: string) => ({ size: Buffer.byteLength(body), body: new Response(body).body })
 const declare = (files: Record<string, string>) =>
   describeFiles(Object.entries(files).map(([name, body]) => ({ path: name, contentType: "text/plain", body })))
 
@@ -71,12 +72,13 @@ const textOf = (body: ReadableStream) => new Response(body).text()
 const notFound = { _tag: "ArtifactNotFound" }
 
 it("gives back what it received, whole or in part", async () => {
-  const { id } = await publish({ "folder/a b.txt": "0123456789", "empty.txt": "" })
+  const { id } = await publish({ "folder/a b.txt": "0123456789", "empty.txt": "", "accent.txt": "é" })
   const { artifact, read } = await run((artifacts) => artifacts.open(id))
-  expect(artifact.files.map((file) => file.path)).toEqual(["folder/a b.txt", "empty.txt"])
+  expect(artifact.files.map((file) => file.path)).toEqual(["folder/a b.txt", "empty.txt", "accent.txt"])
   expect(await textOf(await run(() => read(path("folder/a b.txt"))))).toBe("0123456789")
   expect(await textOf(await run(() => read(path("folder/a b.txt"), { offset: 2, length: 3 })))).toBe("234")
   expect(await textOf(await run(() => read(path("empty.txt"))))).toBe("")
+  expect(await textOf(await run(() => read(path("accent.txt"))))).toBe("é")
   await expect(run(() => read(path("other.txt")))).rejects.toMatchObject(notFound)
 })
 
