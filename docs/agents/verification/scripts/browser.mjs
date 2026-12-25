@@ -6,7 +6,7 @@ import { createServer } from "node:http"
 import { createRequire } from "node:module"
 import { join } from "node:path"
 
-const HELP = `Usage: verify <run-id> browser [--visitor] <command>
+const HELP = `Usage: verify <run-id> browser [options] <command>
 
   open <path>                 Open a path of this Artiflow, or a full address
   click <role> <name>         Click an element
@@ -22,6 +22,7 @@ const HELP = `Usage: verify <run-id> browser [--visitor] <command>
   size <width> <height>       Change the size of the window
 
 <role> is an ARIA role, "label" or "text". <name> must match exactly, or be a /regular expression/.
+Options go before the command:
 --visitor        Use a second browser that never signed in
 --frame          Look inside the frame that shows the artifact
 --row <text>     Look only inside the list item that contains this text`
@@ -186,14 +187,15 @@ const host = async (state, evidence, origin) => {
   const run = async (input) => {
     const target = { frame: false, row: undefined }
     let profile = profiles.owner
-    const args = []
-    for (let index = 0; index < input.length; index++) {
+    let index = 0
+    // Only before the command, so that a value such as "--frame" reaches a field unchanged.
+    for (; input[index]?.startsWith("--"); index++) {
       if (input[index] === "--visitor") profile = profiles.visitor
       else if (input[index] === "--frame") target.frame = true
       else if (input[index] === "--row") target.row = input[++index]
-      else args.push(input[index])
+      else throw new Error(HELP)
     }
-    const [name = "help", ...rest] = args
+    const [name = "help", ...rest] = input.slice(index)
     if (!Object.hasOwn(commands, name)) throw new Error(HELP)
     return commands[name]({ ...target, profile, page: profile.page }, rest)
   }

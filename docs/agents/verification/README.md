@@ -28,7 +28,7 @@ Ready when: it prints `Ready at http://localhost:<port>` and exits with 0. The s
 
 When it fails, it stops what it started and names the folder with the logs.
 
-Launch records its processes in `test-results/verification/<run-id>/.state/server.pid` and `browser.pid`. Runs with different ids do not share a port, storage, browser or CLI connection, so they can work side by side. They also leave `apps/web/.dev.vars`, `apps/web/.wrangler/state`, `apps/web/dist` and `~/.artiflow` alone.
+Launch records the group of each process it starts in `test-results/verification/<run-id>/.state/<name>.pid`. Runs with different ids do not share a port, storage, browser or CLI connection, so they can work side by side. They also leave `apps/web/.dev.vars`, `apps/web/.wrangler/state`, `apps/web/dist` and `~/.artiflow` alone.
 
 ## Doctor
 
@@ -96,7 +96,7 @@ What counts as proof:
 v cleanup
 ```
 
-It exits with 0 when everything is stopped. It stops the two recorded process groups and the terminal, and removes `.state` with the storage, the CLI connections and the seed files. It is safe to repeat, and to run after a failed launch. Evidence stays at its named location.
+It exits with 0 when everything is stopped. It stops the recorded process groups and the terminal, and removes `.state` with the storage, the CLI connections and the seed files. It is safe to repeat, and to run after a failed launch. Evidence stays at its named location.
 
 ## Helpers
 

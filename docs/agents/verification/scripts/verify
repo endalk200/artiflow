@@ -54,6 +54,11 @@ start_group() {
   nohup "$@" </dev/null >"$evidence/$name.log" 2>&1 &
   echo $! >"$state/$name.pid"
   set +m
+  # For a moment the new process is still a copy of this shell, which is_running would not recognize.
+  for _ in $(seq 40); do
+    if is_running "$name" || ! kill -0 $! 2>/dev/null; then break; fi
+    sleep 0.05
+  done
 }
 
 # Every process that launch starts has the folder of this run in its command line. A number alone proves nothing,
@@ -101,9 +106,11 @@ browser() { node "$scripts/browser.mjs" send "$state" "$@"; }
 
 # The interface is built once while Wrangler reloads the Worker, so any edit makes a run a mix of two builds.
 fingerprint() {
-  (cd "$root" && git ls-files -co --exclude-standard -- apps packages bun.lock ':!*/test/*' ':!*.md' |
-    while IFS= read -r file; do [[ ! -f $file ]] || echo "$file"; done |
-    git hash-object --stdin-paths | git hash-object --stdin)
+  local files
+  files=$(cd "$root" && git ls-files -co --exclude-standard -- apps packages bun.lock ':!*/test/*' ':!*.md' |
+    while IFS= read -r file; do [[ ! -f $file ]] || echo "$file"; done)
+  # The names count as well, because a renamed file has the same content.
+  (cd "$root" && { echo "$files"; git hash-object --stdin-paths <<<"$files"; } | git hash-object --stdin)
 }
 
 # Runs one command and adds it, with everything it printed, to the transcript. The output goes through files, because
@@ -206,7 +213,6 @@ launch() {
   fingerprint >"$state/fingerprint"
   echo "Launched $(date -u +%FT%TZ) at $(git -C "$root" describe --always --dirty), build $(cat "$state/fingerprint")" \
     >"$evidence/transcript.txt"
-  : >"$evidence/seed.log"
   # Given with --env-file, so that Wrangler does not read the developer's own apps/web/.dev.vars.
   echo "ARTIFLOW_OWNER_SECRET=\"$secret\"" >"$state/vars"
 
@@ -214,12 +220,11 @@ launch() {
   echo "Building"
   cd "$root/apps/web"
   start_group browser node "$scripts/browser.mjs" host "$state" "$evidence" "$origin"
-  node_modules/.bin/vite build --bypass-lock --outDir "$state/interface" >"$evidence/build-interface.log" 2>&1 &
+  start_group interface node_modules/.bin/vite build --bypass-lock --outDir "$state/interface"
   local interface=$!
-  (cd ../cli && bun build src/bin.ts --target=node --outfile="$state/artiflow.js") >"$evidence/build-cli.log" 2>&1 &
+  start_group cli bun build ../cli/src/bin.ts --target=node --outfile="$state/artiflow.js"
   local cli=$!
-  CI=1 node_modules/.bin/wrangler d1 migrations apply DB --local --persist-to "$state/storage" \
-    >"$evidence/migrations.log" 2>&1 </dev/null &
+  start_group migrations env CI=1 node_modules/.bin/wrangler d1 migrations apply DB --local --persist-to "$state/storage"
   local migrations=$!
   wait "$interface" || die "the interface did not build"
   wait "$cli" || die "the CLI did not build"
@@ -240,16 +245,17 @@ launch() {
 
   echo "Signing in, connecting the CLI and publishing the seed artifacts"
   browser session "$secret" >/dev/null
-  artiflow auth login "$origin" --no-browser --name "seed laptop" >"$evidence/seed.log" 2>&1 &
+  start_group login env -u ARTIFLOW_URL -u ARTIFLOW_TOKEN ARTIFLOW_CONFIG_DIR="$state/computers/seed" \
+    node "$state/artiflow.js" auth login "$origin" --no-browser --name "seed laptop"
   local login=$! code=""
   until [[ -n $code ]]; do
-    kill -0 "$login" 2>/dev/null || die "the CLI could not start a login"
+    is_running login || die "the CLI could not start a login"
     sleep 0.2
-    code=$(sed -n 's/.*user_code=\([A-Z0-9]*\).*/\1/p' "$evidence/seed.log")
+    code=$(sed -n 's/.*user_code=\([A-Z0-9]*\).*/\1/p' "$evidence/login.log")
   done
   browser approve "$code" >/dev/null
   wait "$login"
-  (seed) >>"$evidence/seed.log" 2>&1
+  (seed) >"$evidence/seed.log" 2>&1
 
   trap - EXIT
   echo "Ready at $origin"
@@ -325,10 +331,14 @@ cleanup() {
     echo "Nothing to clean up: run $run is not launched"
     return 0
   fi
-  stop_group browser &
-  local browser=$! failed=0
-  stop_group server || failed=1
-  wait "$browser" || failed=1
+  # A launch that failed can leave its builds behind as well, so this stops whatever has a record.
+  local file stopping=() failed=0
+  for file in "$state"/*.pid; do
+    [[ -f $file ]] || continue
+    stop_group "$(basename "$file" .pid)" &
+    stopping+=($!)
+  done
+  for file in ${stopping[@]+"${stopping[@]}"}; do wait "$file" || failed=1; done
   # Its records are kept, so that cleanup can be tried again.
   ((failed == 0)) || die "cleanup did not finish"
   ! command -v tmux >/dev/null || tmux -L "$terminal" kill-server 2>/dev/null || true
