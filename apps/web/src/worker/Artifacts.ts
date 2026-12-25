@@ -12,10 +12,11 @@ import {
   type Source,
   UploadIncomplete,
 } from "@artiflow/contract"
+import type { R2Bucket } from "@cloudflare/workers-types"
 import { D1Client } from "@effect/sql-d1"
 import { Clock, Context, Effect, Layer, Schema } from "effect"
 import type { SqlError } from "effect/sql"
-import { Storage, type StorageError } from "./Storage.ts"
+import { type ByteRange, type FileAddress, Storage, type StorageError } from "./Storage.ts"
 
 /** Cloudflare rejects larger request bodies on its Free and Pro plans, before they reach the Worker. */
 export const MAX_FILE_BYTES = 100_000_000
@@ -46,6 +47,33 @@ export interface NewRevision extends Content {
 interface Begun {
   readonly id: ArtifactId
   readonly revision: RevisionNumber
+}
+
+/** A file on its way in. */
+export interface IncomingFile {
+  /** The number of bytes that the sender announced, which is known before the body arrives. */
+  readonly size: number
+  readonly body: ReadableStream | null
+}
+
+/** The file that is arriving does not have the size that was declared for it. */
+export class WrongFileSize extends Schema.TaggedError<WrongFileSize, { readonly brand: unique symbol }>()(
+  "WrongFileSize",
+  { expected: Schema.Int },
+) {
+  override get message() {
+    return `Expected exactly ${this.expected} bytes`
+  }
+}
+
+/** One published revision, and a way to read its files. */
+export interface OpenArtifact {
+  readonly artifact: Artifact
+  /**
+   * The content of one of its files. This fails when the file is not there, such as after the artifact was deleted. Only
+   * `open` finds out whether it was deleted, because the files can stay for a while.
+   */
+  readonly read: (path: FilePath, range?: ByteRange) => Effect.Effect<ReadableStream, ArtifactNotFound | Failure>
 }
 
 type Failure = SqlError.SqlError | StorageError | Schema.SchemaError
@@ -146,25 +174,32 @@ export class Artifacts extends Context.Service<
       id: ArtifactId,
       revision: NewRevision,
     ) => Effect.Effect<Begun, ArtifactNotFound | PublishRejected | Failure>
-    /** A file that was declared for a revision that is still being published. */
-    readonly expectedFile: (
-      id: ArtifactId,
-      revision: RevisionNumber,
-      path: FilePath,
-    ) => Effect.Effect<ArtifactFile, ArtifactNotFound | Failure>
+    /**
+     * Stores a file that was declared for a revision that is still being published. The first content that arrives for a
+     * file stays, so a client can send it again, and nothing can change a published revision.
+     */
+    readonly receive: (
+      address: FileAddress,
+      file: IncomingFile,
+    ) => Effect.Effect<void, ArtifactNotFound | WrongFileSize | Failure>
     readonly complete: (
       id: ArtifactId,
       revision: RevisionNumber,
     ) => Effect.Effect<Artifact, ArtifactNotFound | UploadIncomplete | Failure>
-    /** The published artifact at its latest revision, or at the given one. */
-    readonly get: (id: ArtifactId, revision?: RevisionNumber) => Effect.Effect<Artifact, ArtifactNotFound | Failure>
+    /** The published artifact at its latest revision. */
+    readonly get: (id: ArtifactId) => Effect.Effect<Artifact, ArtifactNotFound | Failure>
+    /** Opens the published artifact at its latest revision, or at the given one. */
+    readonly open: (
+      id: ArtifactId,
+      revision?: RevisionNumber,
+    ) => Effect.Effect<OpenArtifact, ArtifactNotFound | Failure>
     readonly list: (filter: ArtifactFilter, cursor: string | null) => Effect.Effect<typeof ArtifactPage.Type, Failure>
     readonly remove: (id: ArtifactId) => Effect.Effect<void, ArtifactNotFound | Failure>
     /** Removes artifacts and revisions that were never completed, and files that nothing refers to any more. */
     readonly cleanUp: Effect.Effect<void, Failure>
   }
 >()("@artiflow/web/Artifacts") {
-  static readonly layer = (options: { readonly maxFiles: number }) =>
+  static readonly layer = (options: { readonly files: R2Bucket; readonly maxFiles: number }) =>
     Layer.effect(
       Artifacts,
       Effect.gen(function* () {
@@ -233,14 +268,13 @@ export class Artifacts extends Context.Service<
           return row === undefined ? yield* new ArtifactNotFound({ id }) : { id, revision: row.number }
         })
 
-        const expectedFile = Effect.fn("Artifacts.expectedFile")(function* (
-          id: ArtifactId,
-          revision: RevisionNumber,
-          path: FilePath,
-        ) {
+        const receive = Effect.fn("Artifacts.receive")(function* (address: FileAddress, incoming: IncomingFile) {
+          const { id, revision, path } = address
           const row = yield* findRevision(id, revision)
           const file = row.published_at === null ? row.files.find((candidate) => candidate.path === path) : undefined
-          return file === undefined ? yield* new ArtifactNotFound({ id }) : file
+          if (file === undefined) return yield* new ArtifactNotFound({ id })
+          if (incoming.size !== file.size) return yield* new WrongFileSize({ expected: file.size })
+          yield* storage.put(address, file, incoming.body)
         })
 
         const complete = Effect.fn("Artifacts.complete")(function* (id: ArtifactId, revision: RevisionNumber) {
@@ -271,9 +305,21 @@ export class Artifacts extends Context.Service<
           return artifact === undefined ? yield* new ArtifactNotFound({ id }) : toArtifact(id, { ...row, ...artifact })
         })
 
-        const get = Effect.fn("Artifacts.get")(function* (id: ArtifactId, revision?: RevisionNumber) {
+        const findPublished = Effect.fnUntraced(function* (id: ArtifactId, revision?: RevisionNumber) {
           const row = yield* findRevision(id, revision)
           return row.published_at === null ? yield* new ArtifactNotFound({ id }) : toArtifact(id, row)
+        })
+
+        const get = Effect.fn("Artifacts.get")((id: ArtifactId) => findPublished(id))
+
+        const open = Effect.fn("Artifacts.open")(function* (id: ArtifactId, revision?: RevisionNumber) {
+          const artifact = yield* findPublished(id, revision)
+          const read = Effect.fn("Artifacts.read")(function* (path: FilePath, range?: ByteRange) {
+            // The revision that was found, because a newer one can be the latest by now.
+            const body = yield* storage.get({ id, revision: artifact.revision, path }, range)
+            return body === null ? yield* new ArtifactNotFound({ id }) : body
+          })
+          return { artifact, read }
         })
 
         const list = Effect.fn("Artifacts.list")(function* (filter: ArtifactFilter, cursor: string | null) {
@@ -371,7 +417,7 @@ export class Artifacts extends Context.Service<
           )
         }).pipe(Effect.withSpan("Artifacts.cleanUp"))
 
-        return Artifacts.of({ begin, beginRevision, expectedFile, complete, get, list, remove, cleanUp })
+        return Artifacts.of({ begin, beginRevision, receive, complete, get, open, list, remove, cleanUp })
       }),
-    )
+    ).pipe(Layer.provide(Storage.layer(options.files)))
 }

@@ -8,16 +8,15 @@ import { requireCompatibility } from "./compatibility.ts"
 import { ContentRoute } from "./content.ts"
 import { hideInternals } from "./internalErrors.ts"
 import { RpcRoute } from "./rpc.ts"
-import { Storage } from "./Storage.ts"
 import { UploadRoute } from "./uploads.ts"
 
 const configuredMaxFiles = Number(env.MAX_FILES_PER_ARTIFACT)
 const maxFiles = Number.isInteger(configuredMaxFiles) && configuredMaxFiles > 0 ? configuredMaxFiles : 500
 
 const ServicesLayer = Layer.mergeAll(
-  Artifacts.layer({ maxFiles }),
+  Artifacts.layer({ files: env.FILES, maxFiles }),
   Access.layer({ database: env.DB, ownerSecret: env.ARTIFLOW_OWNER_SECRET ?? "" }),
-).pipe(Layer.provideMerge(Layer.mergeAll(Storage.layer(env.FILES), D1Client.layer({ db: env.DB }))))
+).pipe(Layer.provideMerge(D1Client.layer({ db: env.DB })))
 
 const AuthRoute = HttpRouter.add(
   "*",

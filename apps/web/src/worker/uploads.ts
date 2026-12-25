@@ -4,7 +4,6 @@ import { HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/http"
 import { Access } from "./Access.ts"
 import { Artifacts } from "./Artifacts.ts"
 import { hideInternals } from "./internalErrors.ts"
-import { Storage } from "./Storage.ts"
 
 const PREFIX = "/api/uploads/"
 
@@ -26,7 +25,6 @@ export const UploadRoute = HttpRouter.add(
   Effect.gen(function* () {
     const access = yield* Access
     const artifacts = yield* Artifacts
-    const storage = yield* Storage
     const request = yield* HttpServerRequest.HttpServerRequest
 
     if ((yield* hideInternals(access.identify(request.headers))) === "anyone") {
@@ -36,14 +34,13 @@ export const UploadRoute = HttpRouter.add(
     const address = yield* parseAddress(web.url).pipe(Effect.option)
     if (address._tag === "None") return HttpServerResponse.text("Invalid upload address", { status: 400 })
 
-    const file = yield* hideInternals(
-      artifacts.expectedFile(address.value.id, address.value.revision, address.value.path),
-    ).pipe(Effect.option)
-    if (file._tag === "None") return HttpServerResponse.text("This file is not expected", { status: 404 })
-    if (Number(request.headers["content-length"]) !== file.value.size) {
-      return HttpServerResponse.text(`Expected exactly ${file.value.size} bytes`, { status: 400 })
-    }
-    yield* hideInternals(storage.put(address.value, file.value, web.body))
-    return HttpServerResponse.empty({ status: 204 })
+    const file = { size: Number(request.headers["content-length"]), body: web.body }
+    return yield* hideInternals(artifacts.receive(address.value, file)).pipe(
+      Effect.as(HttpServerResponse.empty({ status: 204 })),
+      Effect.catchTags({
+        ArtifactNotFound: () => Effect.succeed(HttpServerResponse.text("This file is not expected", { status: 404 })),
+        WrongFileSize: ({ message }) => Effect.succeed(HttpServerResponse.text(message, { status: 400 })),
+      }),
+    )
   }),
 )
