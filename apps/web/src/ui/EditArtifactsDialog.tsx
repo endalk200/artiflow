@@ -111,7 +111,8 @@ export function EditArtifactsDialog({
 }) {
   const id = useId()
   const [result, edit] = useAtom(editArtifactsAtom, { mode: "promiseExit" })
-  const known = AsyncResult.value(useAtomValue(artifactCountsAtom(EVERYTHING)))
+  const counts = Option.getOrUndefined(AsyncResult.value(useAtomValue(artifactCountsAtom(EVERYTHING))))
+  const knownRepositories = counts?.repositories.map(({ value }) => value) ?? []
   const [failed, setFailed] = useState(false)
 
   const repositories = new Set(artifacts.map(({ source }) => source.repository ?? ""))
@@ -119,7 +120,11 @@ export function EditArtifactsDialog({
   const mixed = repositories.size > 1
   const [before = ""] = mixed ? [] : repositories
   const [repositoryText, setRepositoryText] = useState(before)
-  const repository = readRepository(repositoryText)
+  // Only what the owner types is read as an address. A recorded name stays as it is, even if it ends in ".git".
+  const repository =
+    repositoryText === before || knownRepositories.includes(repositoryText)
+      ? repositoryText
+      : readRepository(repositoryText)
   const losesBranch =
     repository !== before &&
     artifacts.some(({ source }) => source.branch && source.repository && source.repository !== repository)
@@ -180,9 +185,8 @@ export function EditArtifactsDialog({
     else setFailed(true)
   }
 
-  const counts = Option.getOrUndefined(known)
   const suggestedRepositories = suggest(
-    counts?.repositories.map(({ value }) => value) ?? [],
+    knownRepositories,
     // What the field starts with is not a search, so the other repositories are offered right away.
     repository === before ? "" : repository,
     [repository],

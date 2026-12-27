@@ -211,6 +211,37 @@ it.concurrent("lets the owner sort out artifacts that were published without a r
   await context.close()
 })
 
+it.concurrent("keeps a recorded repository exactly as it is, even one that looks like an address", async ({
+  expect,
+}) => {
+  const file = [{ path: "a.txt", contentType: "text/plain", body: "a" }]
+  const source = { repository: "me/odd.git", branch: "main" }
+  await publish(origin, owner, file, { title: "Oddly named", source })
+  await publish(origin, owner, file, { title: "Oddly missing" })
+  const context = await signedInContext()
+  const { page } = await open(context, "/?search=oddly")
+  await page.getByRole("checkbox", { name: "Select Oddly named" }).click()
+  await page.getByRole("button", { name: "Edit" }).click()
+  await page.getByRole("textbox", { name: "Tags" }).fill("odd-tag")
+  await page.getByRole("button", { name: "Save" }).click()
+  await page.getByRole("dialog").waitFor({ state: "detached" })
+
+  await page.getByRole("checkbox", { name: "Select Oddly missing" }).click()
+  await page.getByRole("button", { name: "Edit" }).click()
+  await page.getByLabel("Repository", { exact: true }).fill("odd")
+  await page.getByRole("button", { name: "me/odd.git" }).click()
+  await page.getByRole("button", { name: "Save" }).click()
+  await page.getByRole("dialog").waitFor({ state: "detached" })
+  const { artifacts } = await rpc(origin, owner, (client) =>
+    client.ListArtifacts({ filter: { search: "oddly" }, cursor: null }),
+  )
+  expect(artifacts).toMatchObject([
+    { title: "Oddly missing", source: { repository: "me/odd.git" } },
+    { title: "Oddly named", source, tags: ["odd-tag"] },
+  ])
+  await context.close()
+})
+
 it.concurrent("deletes a selection, and offers to try again when only some could be deleted", async ({ expect }) => {
   const file = [{ path: "a.txt", contentType: "text/plain", body: "a" }]
   const doomed = await publish(origin, owner, file, { title: "Selected one" })
