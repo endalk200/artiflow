@@ -21,7 +21,7 @@ The owner sees everything they and their agents published, latest first, and nar
 - Open the Artiflow address while signed in, or choose `Artifacts` in the navigation.
 - Open a filtered address, such as `/?tag=report`.
 - Choose a repository or a tag above the list, or in a row.
-- Select artifacts with the checkboxes `Select <title>` or `Select all`, then choose `Edit` or `Delete` above the list.
+- Select artifacts with the checkboxes `Select <title>` or `Select all`, then choose `Edit` or `Delete` above the list. Hold Shift to select everything in between.
 - Choose `Delete <title>` in a row of the list.
 - Run `artiflow list` with `--search`, `--tag`, `--repo`, `--branch` or `--directory`.
 - Run `artiflow delete <id or link>`, with or without `--yes`.
@@ -42,6 +42,7 @@ Preconditions:
 - **Remove a filter.** Choose the filter above the list. Run `v browser click link "Remove filter: Branch budget"` and `v browser wait link "Weekly report"`.
 - **Filtered address.** Open one directly. Run `v browser open "/?repository=acme/finance"`, `v browser wait link "Weekly report"` and `v browser gone link "Raw data"`. The filter `Remove filter: Repository acme/finance` is above the list.
 - **Counts.** Look at the choices above the list. Run `v browser open /`, `v browser wait link "acme/finance 2"`, `v browser wait link "report 2"` and `v browser click link "No repository 1"`. Then `v browser gone link Budget` and `v browser wait link "Raw data"` succeed, and `Remove filter: No repository` is above the list.
+- **Select a range.** Select one artifact, then another with Shift. Run `v browser open /`, `v browser click checkbox "Select Weekly report"` and `v browser wait text "1 selected"`. Run `v browser --shift click checkbox "Select Raw data"` and `v browser wait text "3 selected"`. `v browser snapshot` shows that `Select Budget`, which is in between, is checked too. Run `v browser click checkbox "Select Budget"` and `v browser wait text "2 selected"`.
 - **Edit a selection.** Publish two artifacts to change. Run `v cli publish budget-v1.html --title "Sorted one" --tag draft --no-source` and `v cli publish budget-v1.html --title "Sorted two" --no-source`. Run `v browser open "/?search=Sorted"`, `v browser click checkbox "Select all"`, `v browser wait text "2 selected"` and `v browser click button Edit`. The dialog `Edit 2 artifacts` shows the tag `draft` with `1 of 2`. Run `v browser fill textbox Repository https://github.com/acme/sorted.git`, `v browser click button "Remove draft"`, `v browser fill textbox Tags final` and `v browser click button Save`. Then `v browser wait link "acme/sorted 2"` succeeds, and `v cli list --repo acme/sorted --json` lists both with the tag `final` only.
 - **Delete a selection.** Continue with the same two. Run `v browser click checkbox "Select all"`, `v browser click button Delete`, `v browser wait heading "Delete 2 artifacts?"` and `v browser click button "Delete for good"`. Then `v browser wait heading "Nothing matches these filters"` succeeds, and `v cli list --search Sorted` prints `No artifacts found`.
 - **CLI list.** Run `v cli list --tag weekly`, `v cli list --branch budget`, `v cli list --directory finance` and `v cli list --repo acme/finance --json`. The first prints only `Weekly report`, the second only `Budget`, and the other two print both. `v cli list --search volcano` prints `No artifacts found` and exits with `0`.
@@ -51,6 +52,7 @@ Preconditions:
 - **Delete with a question.** Run `v cli publish budget-v1.html --title "Doomed three"`, `v terminal start delete "$(v id "Doomed three")"`, `v terminal wait 'y/N'`, `v terminal keys y` and `v terminal wait '\[exit'`. The screen shows `Deleted <id>` and `[exit 0]`.
 - **Older artifacts.** Fill more than one page. Run `v cli publish budget-v1.html --title "Paged first"`, then `seq 50 | xargs -P 5 -I{} docs/agents/verification/scripts/verify my-run cli publish budget-v1.html --title "Paged {}"` with your own run id. Run `v browser open "/?search=Paged"` and `v browser wait button "Show older artifacts"`. `v browser snapshot` does not list `Paged first`. Run `v browser click button "Show older artifacts"` and `v browser wait link "Paged first"`. The button is gone. `v cli list` prints that these are the latest 50.
 - **Proof.** Capture a filtered list. Run `v browser open "/?tag=report"`, `v browser wait link "Remove filter: Tag report"` and `v browser shot find-filter`.
+- **Empty Artiflow.** Use a fresh run of its own, because this deletes the seed artifacts. Run `v browser open /`, `v browser click checkbox "Select all"`, `v browser wait text "3 selected"`, `v browser click button Delete` and `v browser click button "Delete for good"`. Then `v browser wait heading "Nothing published yet"` succeeds, and `v cli list` prints `No artifacts found`.
 
 ## Gotchas
 
