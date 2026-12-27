@@ -66,6 +66,7 @@ v browser open /
 v browser click link "Weekly report"
 v browser --frame wait text "chart ready"      # inside the frame that shows the artifact
 v browser --visitor open "/a/$(v id Budget)"   # someone who never signed in
+v browser --shift click checkbox "Select Budget"   # holds Shift, to select a range
 v browser snapshot                             # the page as an accessibility tree
 v browser help                                 # every command
 ```

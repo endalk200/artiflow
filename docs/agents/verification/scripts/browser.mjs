@@ -25,7 +25,8 @@ const HELP = `Usage: verify <run-id> browser [options] <command>
 Options go before the command:
 --visitor        Use a second browser that never signed in
 --frame          Look inside the frame that shows the artifact
---row <text>     Look only inside the list item that contains this text`
+--row <text>     Look only inside the list item that contains this text
+--shift          Hold Shift during a click`
 
 const TIMEOUT = 8000
 
@@ -115,7 +116,7 @@ const host = async (state, evidence, origin) => {
       return page.url()
     },
     click: async (target, args) => {
-      await find(target, args).click()
+      await find(target, args).click({ modifiers: target.shift ? ["Shift"] : [] })
       return `clicked ${args.join(" ")}`
     },
     fill: async (target, args) => {
@@ -185,7 +186,7 @@ const host = async (state, evidence, origin) => {
   }
 
   const run = async (input) => {
-    const target = { frame: false, row: undefined }
+    const target = { frame: false, row: undefined, shift: false }
     let profile = profiles.owner
     let index = 0
     // Only before the command, so that a value such as "--frame" reaches a field unchanged.
@@ -193,6 +194,7 @@ const host = async (state, evidence, origin) => {
       if (input[index] === "--visitor") profile = profiles.visitor
       else if (input[index] === "--frame") target.frame = true
       else if (input[index] === "--row") target.row = input[++index]
+      else if (input[index] === "--shift") target.shift = true
       else throw new Error(HELP)
     }
     const [name = "help", ...rest] = input.slice(index)
