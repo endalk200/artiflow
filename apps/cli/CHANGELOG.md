@@ -1,5 +1,17 @@
 # artiflow
 
+## 0.5.1
+
+This version is mostly about your list of artifacts, which is part of the server. Deploy the server to get it. A CLI and a server of version 0.5.0 still work with the ones of this version.
+
+- See how many artifacts each repository and tag has, and how many have no repository. Choose one to filter the list.
+- Select artifacts in the list, and hold Shift to select everything in between. Then set their repository, change their tags, or delete them together.
+- Keep your place in a long list after you change or delete something.
+- Go on with your work when the list cannot be loaded again. The page keeps what was there and says that it can be out of date.
+- The Artiflow Skill now tells coding agents to publish from the folder of your project, so that Artiflow records the right repository. Install the skill again to get this: `npx skills add endalk200/artiflow --skill artiflow`.
+
+To install or update the server, follow the [README](https://github.com/endalk200/artiflow/blob/v0.5.1/README.md).
+
 ## 0.5.0
 
 Artiflow starts over in this version. You now host it yourself in your own Cloudflare account, and anyone who has the link to an artifact can open it. Nothing carries over from version 0.4.0 or earlier on npm: those versions do not work with the new server, and this version does not work with the old one. If you already host the new Artiflow from this repository, update it as the README describes. Your artifacts stay.
