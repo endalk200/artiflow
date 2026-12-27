@@ -20,6 +20,8 @@ const HandlersLayer = ArtiflowRpcs.toLayer(
       ListArtifacts: ({ filter, cursor }) => hideInternals(artifacts.list(filter, cursor)),
       DeleteArtifact: ({ id }) => hideInternals(artifacts.remove(id)),
       CancelOwnCliToken: (_, { headers }) => hideInternals(access.cancelOwnCliToken(headers)),
+      CountArtifacts: ({ filter }) => hideInternals(artifacts.count(filter)),
+      EditArtifacts: ({ ids, changes }) => hideInternals(artifacts.edit(ids, changes)),
       ListCliTokens: () => hideInternals(access.listCliTokens),
       CancelCliToken: ({ id }) => hideInternals(access.cancelCliToken(id)),
     })
@@ -55,6 +57,10 @@ const LimitBody = HttpRouter.middleware((effect) =>
   Effect.provideService(effect, HttpServerRequest.MaxBodySize, ByteSize.fromInputUnsafe("8 MB")),
 ).layer
 
-export const RpcRoute = RpcServer.layerHttp({ group: ArtiflowRpcs, path: RPC_PATH, protocol: "http" }).pipe(
-  Layer.provide([HandlersLayer, OwnerOnlyLayer, OwnerBrowserOnlyLayer, RpcSerialization.layerJson, LimitBody]),
-)
+export const RpcRoute = RpcServer.layerHttp({
+  group: ArtiflowRpcs,
+  path: RPC_PATH,
+  protocol: "http",
+  // Otherwise one call that breaks also ends every other call that its caller is waiting for.
+  disableFatalDefects: true,
+}).pipe(Layer.provide([HandlersLayer, OwnerOnlyLayer, OwnerBrowserOnlyLayer, RpcSerialization.layerJson, LimitBody]))

@@ -1,7 +1,7 @@
-import { ArtifactFilter, ArtiflowRpcs, RPC_PATH } from "@artiflow/contract"
-import { Effect, Layer, Option, Schema, Stream } from "effect"
+import { ArtifactFilter, type ArtifactId, ArtiflowRpcs, RPC_PATH } from "@artiflow/contract"
+import { Cause, Effect, Layer, Option, Schema, Stream } from "effect"
 import { FetchHttpClient, HttpClient, HttpClientRequest, HttpClientResponse } from "effect/http"
-import { Atom, AtomRpc } from "effect/reactivity"
+import { Atom, AtomRpc, Reactivity } from "effect/reactivity"
 import { RpcClient, RpcSerialization } from "effect/rpc"
 
 export class Api extends AtomRpc.Service<Api>()("@artiflow/web/Api", {
@@ -20,25 +20,62 @@ export const sessionAtom = Api.query("GetSession", undefined, { reactivityKeys: 
 const decodeFilterKey = (key: string) =>
   Schema.decodeEffect(Schema.fromJsonString(ArtifactFilter))(key).pipe(Effect.orDie)
 
-/** A list of pages. Writing to the atom loads the next page. The key is the filter as JSON, so equal filters share. */
-const artifactsByKey = Atom.family((key: string) =>
-  Api.runtime
-    .pull(
-      Stream.paginate(null as string | null, (cursor) =>
-        Effect.gen(function* () {
-          const api = yield* Api
-          const filter = yield* decodeFilterKey(key)
-          const page = yield* api("ListArtifacts", { filter, cursor })
-          return [[page], Option.fromNullOr(page.nextCursor)] as const
-        }),
-      ),
-    )
-    .pipe(Atom.withReactivity(ARTIFACTS)),
-)
+/**
+ * A list of pages. Writing to the atom loads the next page. The key is the filter as JSON, so equal filters share.
+ *
+ * After a change it loads as many pages as were open, so that the owner keeps their place in a long list.
+ */
+const artifactsByKey = Atom.family((key: string) => {
+  let open = 1
+  const loadPage = Effect.fnUntraced(function* (cursor: string | null) {
+    const api = yield* Api
+    return yield* api("ListArtifacts", { filter: yield* decodeFilterKey(key), cursor })
+  })
+  const pages = Stream.paginate(null as string | null, (cursor) =>
+    Effect.gen(function* () {
+      const wanted = cursor === null ? open : 1
+      const loaded = [yield* loadPage(cursor)]
+      let next = loaded[0]?.nextCursor ?? null
+      while (next !== null && loaded.length < wanted) {
+        const page = yield* loadPage(next)
+        loaded.push(page)
+        next = page.nextCursor
+      }
+      open = cursor === null ? loaded.length : open + 1
+      return [loaded, Option.fromNullOr(next)] as const
+    }),
+  )
+  return Api.runtime.pull(pages).pipe(Atom.withReactivity(ARTIFACTS))
+})
 export const artifactsAtom = (filter: ArtifactFilter) => artifactsByKey(JSON.stringify(filter))
 
-export const deleteArtifactAtom = Api.mutation("DeleteArtifact")
-export const deleteArtifactKeys = ARTIFACTS
+export const artifactCountsAtom = (filter: ArtifactFilter) =>
+  Api.query("CountArtifacts", { filter }, { reactivityKeys: ARTIFACTS })
+
+export const editArtifactsAtom = Api.mutation("EditArtifacts")
+export const editArtifactsKeys = ARTIFACTS
+
+/**
+ * Deletes each artifact with a request of its own, because the files of many artifacts are too much work for one. A
+ * failure does not stop the others. The result is the ids that could not be deleted, so that they can be tried again.
+ */
+export const deleteArtifactsAtom = Api.runtime.fn(
+  Effect.fnUntraced(function* (ids: ReadonlyArray<ArtifactId>) {
+    const api = yield* Api
+    const [, failed] = yield* Effect.partition(
+      ids,
+      (id) =>
+        api("DeleteArtifact", { id }).pipe(
+          Effect.catchTag("ArtifactNotFound", () => Effect.void),
+          // Also when the server broke, which is a defect here.
+          Effect.catchCause((cause) => (Cause.hasInterrupts(cause) ? Effect.interrupt : Effect.fail(id))),
+        ),
+      { concurrency: 5 },
+    )
+    if (failed.length < ids.length) yield* Reactivity.invalidate(ARTIFACTS)
+    return failed
+  }),
+)
 
 export const cliTokensAtom = Api.query("ListCliTokens", undefined, { reactivityKeys: CLI_TOKENS })
 export const cancelCliTokenAtom = Api.mutation("CancelCliToken")

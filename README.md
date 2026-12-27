@@ -81,6 +81,8 @@ artiflow auth login https://artiflow.example.com
 artiflow publish report.html
 ```
 
+Run the last command in the folder of your project. Artiflow records its repository and branch, so that you can find the artifact by them later. The file itself can be anywhere.
+
 A folder opens its `index.html`. To open a different file, add `--entry`. Inside a folder, the CLI skips hidden files, `node_modules`, and symbolic links. Run `artiflow --help` to see every command.
 
 To correct an artifact that you have already shared, publish a revision. Both links that you shared then show the new content. If you published a folder with `--entry`, add the same `--entry` again. The title, tags, and source stay the same. To replace the title, add `--title`. To add a tag, add `--tag`.
@@ -88,6 +90,8 @@ To correct an artifact that you have already shared, publish a revision. Both li
 ```sh
 artiflow publish report.html --artifact https://artiflow.example.com/a/STAjsfv4nTAogDL36YoI3jAe
 ```
+
+To tidy up, open your Artiflow. The list shows how many artifacts each repository and tag has. Select some artifacts to set their repository, change their tags, or delete them together. Hold Shift to select everything in between.
 
 In CI, where no browser is available, set `ARTIFLOW_URL` and `ARTIFLOW_TOKEN`. To get a token, run `artiflow auth login --print-token --name ci` on your own computer.
 

@@ -1,6 +1,16 @@
 import { Link } from "@tanstack/react-router"
-import { Check, Copy, X } from "lucide-react"
-import { type ComponentProps, type ReactNode, useEffect, useRef, useState } from "react"
+import { Check, Copy, Minus, X } from "lucide-react"
+import {
+  type ComponentProps,
+  type ReactNode,
+  type Ref,
+  useEffect,
+  useId,
+  useImperativeHandle,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react"
 
 const BUTTON_STYLES = {
   primary: "bg-primary text-on-primary hover:opacity-90",
@@ -201,44 +211,138 @@ export function ErrorText({ children }: { readonly children: ReactNode }) {
 export const inputClass =
   "h-10 w-full rounded-md border border-line-strong bg-surface px-3 text-base transition-colors placeholder:text-muted hover:border-muted md:h-9 md:text-sm"
 
-/** Asks before something that cannot be undone. */
+/** A checkbox with room around it, so that it is easy to hit. The space it takes in the layout is only the box. */
+export function Checkbox({
+  ref,
+  name,
+  checked,
+  indeterminate = false,
+  onChange,
+}: {
+  readonly ref?: Ref<HTMLInputElement | null>
+  readonly name: string
+  readonly checked: boolean
+  /** Only some of what this checkbox stands for is checked. */
+  readonly indeterminate?: boolean
+  readonly onChange: (checked: boolean, shiftKey: boolean) => void
+}) {
+  const input = useRef<HTMLInputElement>(null)
+  useImperativeHandle<HTMLInputElement | null, HTMLInputElement | null>(ref, () => input.current)
+  useEffect(() => {
+    if (input.current !== null) input.current.indeterminate = indeterminate
+  }, [indeterminate])
+  return (
+    <span className="relative flex size-4 shrink-0">
+      <input
+        ref={input}
+        type="checkbox"
+        aria-label={name}
+        checked={checked}
+        // Shift selects a range here, and must not select the text in between as well.
+        onMouseDown={(event) => event.shiftKey && event.preventDefault()}
+        onChange={(event) =>
+          onChange(event.target.checked, event.nativeEvent instanceof MouseEvent && event.nativeEvent.shiftKey)
+        }
+        className="peer absolute -inset-2.5 z-10 cursor-pointer appearance-none outline-none"
+      />
+      <span className="absolute inset-0 rounded-[0.25rem] border border-muted/60 bg-surface transition-colors peer-checked:border-primary peer-checked:bg-primary peer-indeterminate:border-primary peer-indeterminate:bg-primary peer-hover:border-muted peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-accent" />
+      <Check
+        className="absolute inset-0 m-auto size-3 stroke-3 text-on-primary opacity-0 peer-checked:opacity-100 peer-indeterminate:opacity-0"
+        aria-hidden="true"
+      />
+      <Minus
+        className="absolute inset-0 m-auto size-3 stroke-3 text-on-primary opacity-0 peer-indeterminate:opacity-100"
+        aria-hidden="true"
+      />
+    </span>
+  )
+}
+
+/**
+ * A window in front of the page. It opens as soon as it is shown, and Escape closes it. While it is busy it stays, so
+ * that nobody leaves in the belief that this stops the work.
+ */
+export function Dialog(props: {
+  readonly title: string
+  readonly children: ReactNode
+  readonly busy: boolean
+  readonly onClose: () => void
+  /** The buttons at the bottom. */
+  readonly actions: ReactNode
+}) {
+  const dialog = useRef<HTMLDialogElement>(null)
+  const titleId = useId()
+  // Closed before it leaves the page, because only then the browser returns the focus to where it was.
+  useLayoutEffect(() => {
+    const element = dialog.current
+    element?.showModal()
+    return () => element?.close()
+  }, [])
+  const { busy } = props
+  useEffect(() => {
+    if (!busy) return
+    // Chrome closes a dialog at the second Escape, whatever the cancel event says. The whole page is watched, because
+    // the focus leaves the dialog when the button that had it is disabled.
+    const stay = (event: KeyboardEvent) => {
+      if (event.key === "Escape") event.preventDefault()
+    }
+    document.addEventListener("keydown", stay)
+    return () => document.removeEventListener("keydown", stay)
+  }, [busy])
+  return (
+    <dialog
+      ref={dialog}
+      // The event arrives late, when this can already be gone or open again.
+      onClose={(event) => event.currentTarget.isConnected && !event.currentTarget.open && props.onClose()}
+      onCancel={(event) => busy && event.preventDefault()}
+      aria-labelledby={titleId}
+      className="m-auto w-[min(27rem,calc(100vw-2rem))] rounded-xl border border-line-strong bg-surface text-ink shadow-2xl shadow-black/20"
+    >
+      <div className="p-5">
+        <h2 id={titleId} className="font-semibold tracking-tight break-words">
+          {props.title}
+        </h2>
+        {props.children}
+      </div>
+      <div className="flex justify-end gap-2 border-t border-line px-5 py-3.5">{props.actions}</div>
+    </dialog>
+  )
+}
+
+/** Asks before something that cannot be undone. The answer that changes nothing comes first, so it has the focus. */
 export function ConfirmDialog(props: {
   readonly title: string
   readonly children: ReactNode
   readonly action: string
+  /** The answer that changes nothing. */
+  readonly decline?: string
   readonly busy: boolean
   readonly error: string | undefined
   readonly onConfirm: () => void
   readonly onClose: () => void
 }) {
-  const dialog = useRef<HTMLDialogElement>(null)
-  useEffect(() => dialog.current?.showModal(), [])
   return (
-    <dialog
-      ref={dialog}
+    <Dialog
+      title={props.title}
+      busy={props.busy}
       onClose={props.onClose}
-      aria-labelledby="confirm-title"
-      className="m-auto w-[min(27rem,calc(100vw-2rem))] rounded-xl border border-line-strong bg-surface text-ink shadow-2xl shadow-black/20"
+      actions={
+        <>
+          <Button onClick={props.onClose} disabled={props.busy}>
+            {props.decline ?? "Keep it"}
+          </Button>
+          <Button kind="danger" onClick={props.onConfirm} disabled={props.busy}>
+            {props.action}
+          </Button>
+        </>
+      }
     >
-      <div className="p-5">
-        <h2 id="confirm-title" className="font-semibold tracking-tight break-words">
-          {props.title}
-        </h2>
-        <div className="mt-1.5 text-sm break-words text-muted">{props.children}</div>
-        {props.error !== undefined && (
-          <div className="mt-3">
-            <ErrorText>{props.error}</ErrorText>
-          </div>
-        )}
-      </div>
-      <div className="flex justify-end gap-2 border-t border-line px-5 py-3.5">
-        <Button onClick={props.onClose} autoFocus>
-          Keep it
-        </Button>
-        <Button kind="danger" onClick={props.onConfirm} disabled={props.busy}>
-          {props.action}
-        </Button>
-      </div>
-    </dialog>
+      <div className="mt-1.5 text-sm break-words text-muted">{props.children}</div>
+      {props.error !== undefined && (
+        <div className="mt-3">
+          <ErrorText>{props.error}</ErrorText>
+        </div>
+      )}
+    </Dialog>
   )
 }

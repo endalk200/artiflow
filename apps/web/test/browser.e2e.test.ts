@@ -1,11 +1,12 @@
 import { mkdir } from "node:fs/promises"
 import { type Browser, type BrowserContext, chromium, type Page } from "playwright-core"
 import { afterAll, beforeAll, it } from "vitest"
-import { connectCli, publish, requestDeviceCode, revise, signIn, type Credentials } from "./api.ts"
+import { connectCli, publish, requestDeviceCode, revise, rpc, signIn, type Credentials } from "./api.ts"
 import { OWNER_SECRET, startWorker } from "./startWorker.ts"
 
 let origin: string
 let stop: () => Promise<void>
+let sql: (command: string) => Promise<unknown>
 let chrome: Browser
 let owner: Credentials
 const shots = process.env["SCREENSHOTS"]
@@ -18,6 +19,7 @@ beforeAll(async () => {
   ])
   origin = worker.origin
   stop = worker.stop
+  sql = worker.sql
   chrome = browser
   owner = (await signIn(origin)).browser
   if (shots !== undefined) await mkdir(shots, { recursive: true })
@@ -141,6 +143,7 @@ it.concurrent("lets the owner find, filter and delete artifacts", async ({ expec
   await page.getByRole("link", { name: "ui-chart" }).first().click()
   await page.getByRole("link", { name: "Remove filter: Tag ui-chart" }).waitFor()
   expect(new URL(page.url()).searchParams.get("tag")).toBe("ui-chart")
+  expect(await page.getByLabel("Filters").locator("[aria-current]").count()).toBe(0)
   await expect.poll(() => page.getByRole("listitem").filter({ hasText: "Delete" }).count()).toBe(2)
   await shoot(page, "list")
 
@@ -159,6 +162,121 @@ it.concurrent("lets the owner find, filter and delete artifacts", async ({ expec
   await context.close()
 })
 
+it.concurrent("lets the owner sort out artifacts that were published without a repository", async ({ expect }) => {
+  const file = [{ path: "a.txt", contentType: "text/plain", body: "a" }]
+  const tags = [["sort-old"], ["sort-old", "sort-some"], [], []]
+  for (const [index, own] of tags.entries()) {
+    await publish(origin, owner, file, { title: `Sorting ${index}`, tags: own })
+  }
+  await publish(origin, owner, file, { title: "Sorting done", source: { repository: "me/sorted" } })
+  const context = await signedInContext()
+  const { page, problems } = await open(context, "/?search=sorting")
+  await page.getByRole("link", { name: "me/sorted 1" }).waitFor()
+  await page.getByRole("link", { name: "No repository 4" }).click()
+  await page.getByRole("link", { name: "Sorting done" }).waitFor({ state: "detached" })
+
+  // The latest is first, so this range is everything but Sorting 3.
+  await page.getByRole("checkbox", { name: "Select Sorting 2" }).click()
+  await page.getByRole("checkbox", { name: "Select Sorting 0" }).click({ modifiers: ["Shift"] })
+  await page.getByText("3 selected").first().waitFor()
+  await page.getByRole("button", { name: "Edit" }).click()
+  await page.getByText("2 of 3").waitFor()
+  await shoot(page, "edit")
+  await page.getByLabel("Repository", { exact: true }).fill("https://github.com/me/sorted.git")
+  await page.getByRole("button", { name: "Remove sort-old" }).click()
+  await page.getByRole("button", { name: "Add sort-some to all" }).click()
+  const tag = page.getByRole("textbox", { name: "Tags" })
+  await tag.fill("ünfit")
+  await tag.press("Enter")
+  await page.getByRole("alert").waitFor()
+  await tag.fill("Sort New")
+  await page.getByRole("button", { name: "Save" }).click()
+
+  // They have a repository now, so they leave this list, and the selection ends.
+  await page.getByRole("link", { name: "me/sorted 4" }).click()
+  await expect.poll(() => page.getByRole("link", { name: /^Sorting/ }).count()).toBe(4)
+  const { artifacts } = await rpc(origin, owner, (client) =>
+    client.ListArtifacts({ filter: { search: "sorting" }, cursor: null }),
+  )
+  const details = Object.fromEntries(artifacts.map((each) => [each.title, [each.source.repository, ...each.tags]]))
+  const sorted = ["me/sorted", "sort-new", "sort-some"]
+  expect(details).toEqual({
+    "Sorting 0": sorted,
+    "Sorting 1": sorted,
+    "Sorting 2": sorted,
+    "Sorting 3": [undefined],
+    "Sorting done": ["me/sorted"],
+  })
+  expect(problems).toEqual([])
+  await context.close()
+})
+
+it.concurrent("deletes a selection, and offers to try again when only some could be deleted", async ({ expect }) => {
+  const file = [{ path: "a.txt", contentType: "text/plain", body: "a" }]
+  const doomed = await publish(origin, owner, file, { title: "Selected one" })
+  const stuck = await publish(origin, owner, file, { title: "Selected two" })
+  const kept = await publish(origin, owner, file, { title: "Selected not" })
+  // The database refuses this one, which breaks the call inside the server.
+  await sql(
+    `CREATE TRIGGER stuck BEFORE DELETE ON artifact WHEN old.id = '${stuck.id}' BEGIN SELECT RAISE(ABORT, 'stuck'); END`,
+  )
+  const context = await signedInContext()
+  const { page, problems } = await open(context, "/?search=selected")
+  await page.getByRole("checkbox", { name: "Select all" }).click()
+  await page.getByText("3 selected").first().waitFor()
+  await page.getByRole("checkbox", { name: "Select Selected not" }).click()
+  await page.getByRole("button", { name: "Delete", exact: true }).click()
+  await page.getByRole("heading", { name: "Delete 2 artifacts?" }).waitFor()
+
+  let answer = () => {}
+  const held = new Promise<void>((resolve) => (answer = resolve))
+  await page.route("**/api/rpc/", async (route) => {
+    const request = route.request().postData() ?? ""
+    if (!request.includes("DeleteArtifact") || !request.includes(doomed.id)) return route.continue()
+    await held
+    return route.continue()
+  })
+  const refusal = page.waitForResponse((response) => response.request().postData()?.includes(stuck.id) === true)
+  await page.getByRole("button", { name: "Delete for good" }).click()
+  // The other call is still waiting when this one breaks, and must not break with it.
+  await (await refusal).finished()
+  // Leaving now would look like keeping them, although they are being deleted.
+  await expect.poll(() => page.getByRole("button", { name: "Keep them" }).isDisabled()).toBe(true)
+  await page.keyboard.press("Escape")
+  await page.keyboard.press("Escape")
+  await page.getByRole("heading", { name: "Delete 2 artifacts?" }).waitFor()
+  answer()
+  await page.getByText("This artifact could not be deleted").waitFor()
+  const status = async (id: string) => (await fetch(`${origin}/c/${id}/`)).status
+  expect([await status(doomed.id), await status(stuck.id)]).toEqual([404, 200])
+  await sql("DROP TRIGGER stuck")
+  await page.getByRole("button", { name: "Delete for good" }).click()
+  await page.getByRole("link", { name: "Selected two" }).waitFor({ state: "detached" })
+  expect([await status(stuck.id), await status(kept.id)]).toEqual([404, 200])
+  // The button that opened the dialog is gone, and a keyboard has to go on from somewhere.
+  await expect.poll(() => page.evaluate(() => document.activeElement?.getAttribute("aria-label"))).toBe("Select all")
+  expect(problems).toEqual([])
+  await context.close()
+})
+
+it.concurrent("keeps the list and the selection while Artiflow cannot be reached", async ({ expect }) => {
+  const file = [{ path: "a.txt", contentType: "text/plain", body: "a" }]
+  await publish(origin, owner, file, { title: "Offline one" })
+  await publish(origin, owner, file, { title: "Offline two" })
+  const context = await signedInContext()
+  const { page } = await open(context, "/?search=offline")
+  await page.getByRole("checkbox", { name: "Select all" }).click()
+  await page.getByRole("button", { name: "Delete", exact: true }).click()
+  await context.setOffline(true)
+  await page.getByRole("button", { name: "Delete for good" }).click()
+  await page.getByText("These artifacts could not be deleted").waitFor()
+  await page.getByRole("button", { name: "Keep them" }).click()
+  await expect.poll(() => page.getByRole("link", { name: /^Offline/ }).count()).toBe(2)
+  await page.getByText("2 selected").first().waitFor()
+  await expect.poll(() => page.evaluate(() => document.activeElement?.textContent)).toBe("Delete")
+  await context.close()
+})
+
 it.concurrent("lets the header link clear a search, and stops offering older artifacts at the end", async ({
   expect,
 }) => {
@@ -170,6 +288,17 @@ it.concurrent("lets the header link clear a search, and stops offering older art
   await expect.poll(() => rows.count()).toBe(50)
   await page.getByRole("button", { name: "Show older artifacts" }).click()
   await expect.poll(() => rows.count()).toBe(51)
+
+  // An edit far down the list must not send the owner back to its first page.
+  await page
+    .getByRole("checkbox", { name: /^Select Paged/ })
+    .last()
+    .click()
+  await page.getByRole("button", { name: "Edit" }).click()
+  await page.getByRole("textbox", { name: "Tags" }).fill("paged-last")
+  await page.getByRole("button", { name: "Save" }).click()
+  await page.getByRole("listitem").filter({ hasText: "Delete" }).getByRole("link", { name: "paged-last" }).waitFor()
+  expect(await rows.count()).toBe(51)
   expect(await page.getByRole("button", { name: "Show older artifacts" }).count()).toBe(0)
 
   await page.getByRole("link", { name: "Artifacts", exact: true }).click()

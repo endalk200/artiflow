@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
 import { Schema } from "effect"
-import { ArtifactId, contentFilePath, FilePath, Tag } from "../src/index.ts"
+import { ArtifactId, contentFilePath, FilePath, repositoryFromRemote, Tag } from "../src/index.ts"
 
 const accepts = (schema: Schema.Codec<unknown, unknown>, value: unknown) => Schema.is(schema)(value)
 
@@ -38,4 +38,14 @@ describe("contentFilePath", () => {
     const id = ArtifactId.make("a".repeat(24))
     expect(contentFilePath(id, FilePath.make("a dir/50%?#.png"))).toBe(`/c/${id}/a%20dir/50%25%3F%23.png`)
   })
+})
+
+it.each([
+  ["git@github.com:me/repo.git", "me/repo"],
+  ["https://github.com/me/repo", "me/repo"],
+  ["https://user:token@gitlab.com/group/sub/repo.git", "group/sub/repo"],
+  ["ssh://git@host:22/me/repo.git", "me/repo"],
+  ["", undefined],
+])("reads the repository from %j", (remote, repository) => {
+  expect(repositoryFromRemote(remote)).toBe(repository)
 })

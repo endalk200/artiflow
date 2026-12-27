@@ -75,6 +75,10 @@
 }
 
 @layer base {
+  html {
+    /* Whatever the keyboard reaches stays clear of the bar at the top of a list. */
+    scroll-padding-top: 4rem;
+  }
   body {
     @apply bg-page text-ink font-sans antialiased;
   }

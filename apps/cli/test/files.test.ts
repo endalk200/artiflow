@@ -5,7 +5,6 @@ import { NodeServices } from "@effect/platform-node"
 import { Effect, Option } from "effect"
 import { afterEach, beforeEach, describe, expect, it } from "vitest"
 import { chooseEntry, chooseTitle, collectFiles, contentTypeOf, titleFromHtml } from "../src/files.ts"
-import { repositoryFromRemote } from "../src/source.ts"
 import { parseServer } from "../src/Connection.ts"
 import { parseArtifactReference } from "../src/commands.ts"
 
@@ -89,16 +88,6 @@ it("knows common content types", () => {
   // Names that every JavaScript object has must not count as known types.
   expect(contentTypeOf("data.constructor")).toBe("application/octet-stream")
   expect(contentTypeOf("Makefile")).toBe("application/octet-stream")
-})
-
-it.each([
-  ["git@github.com:me/repo.git", "me/repo"],
-  ["https://github.com/me/repo", "me/repo"],
-  ["https://user:token@gitlab.com/group/sub/repo.git", "group/sub/repo"],
-  ["ssh://git@host:22/me/repo.git", "me/repo"],
-  ["", undefined],
-])("reads the repository from %j", (remote, repository) => {
-  expect(repositoryFromRemote(remote)).toBe(repository)
 })
 
 it("accepts https addresses, and http only on this computer", async () => {

@@ -90,6 +90,8 @@ export const ArtifactFilter = Schema.Struct({
   repository: Schema.optionalKey(SourceText),
   branch: Schema.optionalKey(SourceText),
   directory: Schema.optionalKey(SourceText),
+  /** Only artifacts that this was never recorded for. */
+  missing: Schema.optionalKey(Schema.Literal("repository")),
 })
 export type ArtifactFilter = typeof ArtifactFilter.Type
 
@@ -97,6 +99,29 @@ export const ArtifactPage = Schema.Struct({
   artifacts: Schema.Array(ArtifactSummary),
   nextCursor: Schema.NullOr(Schema.String),
 })
+
+const ValueCount = Schema.Struct({ value: Schema.String, count: Schema.Int })
+export type ValueCount = typeof ValueCount.Type
+
+/** How many artifacts a filter matches, and how many each other choice of repository or tag would match. */
+export const ArtifactCounts = Schema.Struct({
+  total: Schema.Int,
+  /** Counted without the filter's own repository, so that the other repositories stay available. */
+  repositories: Schema.Array(ValueCount),
+  withoutRepository: Schema.Int,
+  /** Counted without the filter's own tag. */
+  tags: Schema.Array(ValueCount),
+})
+export type ArtifactCounts = typeof ArtifactCounts.Type
+
+/** What to change about the details that only the owner sees. */
+export const ArtifactChanges = Schema.Struct({
+  /** Replaces the repository. NULL removes it, and leaving it out keeps it. */
+  repository: Schema.optionalKey(Schema.NullOr(SourceText)),
+  addTags: Schema.Array(Tag),
+  removeTags: Schema.Array(Tag),
+})
+export type ArtifactChanges = typeof ArtifactChanges.Type
 
 export const CliToken = Schema.Struct({
   id: Schema.String,
