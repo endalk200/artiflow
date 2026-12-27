@@ -39,11 +39,15 @@ Give an HTML page a `<title>`, which becomes the title of the artifact.
 
 ## 3. Publish
 
+Publish from the folder of the project that the artifact is about, even when its files are somewhere else. The CLI records the repository and the branch of the folder it runs in, and the owner finds the artifact by them later. From a scratch folder, that record is lost.
+
 For a new artifact:
 
 ```sh
-artiflow publish <path> --json
+cd <project folder> && artiflow publish <full path> --json
 ```
+
+When the artifact belongs to no project, add `--no-source`, because the name of a scratch folder helps nobody. Only the owner sees the repository, the branch, and the name of the folder.
 
 To change an artifact that is already published, publish a **revision** to its link or id. The link stays the same and shows the new content:
 
@@ -54,8 +58,6 @@ artiflow publish <path> --artifact <link> --json
 Publish a revision when the owner asks to change what a link shows, including a link from earlier in this conversation. When they ask only for a change to the source or a draft, make it, and offer to publish the revision. Publish a new artifact for anything else. To find an older artifact, run `artiflow list --search <text> --json`, which searches titles. Ask the owner for the link unless exactly one fits.
 
 A revision replaces all files, so publish the complete folder again, with the same `--entry` if it had one. It keeps the title and the tags. Add `--title` only to rename the artifact. Anyone who has the link can still open the earlier revisions, so tell the owner when a correction matters for that reason.
-
-The CLI also records the repository, the branch, and the name of the current folder. Only the owner sees this record.
 
 ## 4. Report the link
 
