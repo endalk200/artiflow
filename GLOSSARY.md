@@ -21,7 +21,7 @@ One immutable published state of an artifact's files. An artifact starts with on
 _Avoid_: Version, overwrite
 
 **Source**:
-The optional record of where an artifact came from, such as a repository, branch, and folder name. Only the owner can see it.
+The optional record of where an artifact came from, such as a repository, branch, and folder name. Only the owner can see it, and can correct the repository.
 _Avoid_: Project, workspace
 
 **Tag**:

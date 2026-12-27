@@ -1,4 +1,4 @@
-import type { ArtifactSummary } from "@artiflow/contract"
+import type { ArtifactChanges, ArtifactCounts, ArtifactSummary } from "@artiflow/contract"
 import {
   type Artifact,
   ArtifactFile,
@@ -106,6 +106,10 @@ const decodeNumbers = Schema.decodeUnknownEffect(
   Schema.Array(Schema.Struct({ id: ArtifactId, number: RevisionNumber })),
 )
 const decodeTitles = Schema.decodeUnknownEffect(Schema.Array(Schema.Struct({ title: Schema.String })))
+const decodeTotals = Schema.decodeUnknownEffect(Schema.Array(Schema.Struct({ count: Schema.Int })))
+const decodeCounts = Schema.decodeUnknownEffect(
+  Schema.Array(Schema.Struct({ value: Schema.NullOr(Schema.String), count: Schema.Int })),
+)
 const encodeFiles = Schema.encodeEffect(Schema.fromJsonString(Schema.Array(ArtifactFile)))
 
 const toArtifact = (id: ArtifactId, row: typeof RevisionRow.Type): Artifact => ({
@@ -194,6 +198,10 @@ export class Artifacts extends Context.Service<
       revision?: RevisionNumber,
     ) => Effect.Effect<OpenArtifact, ArtifactNotFound | Failure>
     readonly list: (filter: ArtifactFilter, cursor: string | null) => Effect.Effect<typeof ArtifactPage.Type, Failure>
+    /** Counts what a filter matches, and what it would match with each other repository or tag. */
+    readonly count: (filter: ArtifactFilter) => Effect.Effect<ArtifactCounts, Failure>
+    /** Changes the details of all the artifacts at once. Those that no longer exist are left out. */
+    readonly edit: (ids: ReadonlyArray<ArtifactId>, changes: ArtifactChanges) => Effect.Effect<void, Failure>
     readonly remove: (id: ArtifactId) => Effect.Effect<void, ArtifactNotFound | Failure>
     /** Removes artifacts and revisions that were never completed, and files that nothing refers to any more. */
     readonly cleanUp: Effect.Effect<void, Failure>
@@ -322,18 +330,24 @@ export class Artifacts extends Context.Service<
           return { artifact, read }
         })
 
+        /** The conditions for a published artifact, named `a`, to match a filter. */
+        const matches = (filter: ArtifactFilter) => [
+          sql`a.current_revision IS NOT NULL`,
+          // D1 limits LIKE patterns to 50 bytes, so search uses instr.
+          ...(filter.search === undefined ? [] : [sql`instr(lower(a.title), lower(${filter.search})) > 0`]),
+          ...(filter.repository === undefined ? [] : [sql`a.repository = ${filter.repository}`]),
+          ...(filter.missing === undefined ? [] : [sql`a.repository IS NULL`]),
+          ...(filter.branch === undefined ? [] : [sql`a.branch = ${filter.branch}`]),
+          ...(filter.directory === undefined ? [] : [sql`a.directory = ${filter.directory}`]),
+          ...(filter.tag === undefined
+            ? []
+            : [sql`EXISTS (SELECT 1 FROM artifact_tag f WHERE f.artifact_id = a.id AND f.tag = ${filter.tag})`]),
+        ]
+
         const list = Effect.fn("Artifacts.list")(function* (filter: ArtifactFilter, cursor: string | null) {
           const after = parseCursor(cursor)
           const conditions = [
-            sql`a.current_revision IS NOT NULL`,
-            // D1 limits LIKE patterns to 50 bytes, so search uses instr.
-            ...(filter.search === undefined ? [] : [sql`instr(lower(a.title), lower(${filter.search})) > 0`]),
-            ...(filter.repository === undefined ? [] : [sql`a.repository = ${filter.repository}`]),
-            ...(filter.branch === undefined ? [] : [sql`a.branch = ${filter.branch}`]),
-            ...(filter.directory === undefined ? [] : [sql`a.directory = ${filter.directory}`]),
-            ...(filter.tag === undefined
-              ? []
-              : [sql`EXISTS (SELECT 1 FROM artifact_tag t WHERE t.artifact_id = a.id AND t.tag = ${filter.tag})`]),
+            ...matches(filter),
             ...(after === undefined ? [] : [sql`(r.created_at, r.artifact_id) < (${after.createdAt}, ${after.id})`]),
           ]
           const rows = yield* sql`
@@ -349,6 +363,55 @@ export class Artifacts extends Context.Service<
           const last = page.at(-1)
           const hasMore = artifacts.length > PAGE_SIZE && last !== undefined
           return { artifacts: page, nextCursor: hasMore ? `${last.createdAt}.${last.id}` : null }
+        })
+
+        const count = Effect.fn("Artifacts.count")(function* (filter: ArtifactFilter) {
+          const { repository: _repository, missing: _missing, ...anyRepository } = filter
+          const { tag: _tag, ...anyTag } = filter
+          const [totals, repositories, tags] = yield* sql.batch([
+            sql`SELECT count(*) AS count FROM artifact a WHERE ${sql.and(matches(filter))}`,
+            sql`
+              SELECT a.repository AS value, count(*) AS count FROM artifact a WHERE ${sql.and(matches(anyRepository))}
+              GROUP BY a.repository ORDER BY count(*) DESC, a.repository`,
+            sql`
+              SELECT t.tag AS value, count(*) AS count FROM artifact_tag t JOIN artifact a ON a.id = t.artifact_id
+              WHERE ${sql.and(matches(anyTag))}
+              GROUP BY t.tag ORDER BY count(*) DESC, t.tag`,
+          ])
+          const [total] = yield* decodeTotals(totals)
+          const byRepository = yield* decodeCounts(repositories)
+          const known = (rows: typeof byRepository) =>
+            rows.flatMap((row) => (row.value === null ? [] : [{ value: row.value, count: row.count }]))
+          return {
+            total: total?.count ?? 0,
+            repositories: known(byRepository),
+            withoutRepository: byRepository.find((row) => row.value === null)?.count ?? 0,
+            tags: known(yield* decodeCounts(tags)),
+          }
+        })
+
+        const edit = Effect.fn("Artifacts.edit")(function* (ids: ReadonlyArray<ArtifactId>, changes: ArtifactChanges) {
+          // One JSON value each, because D1 allows only 100 parameters in a statement.
+          const chosen = sql`(SELECT value FROM json_each(${JSON.stringify(ids)}))`
+          const { repository } = changes
+          yield* sql.batch([
+            // A branch belongs to its repository, so it means nothing for another one. One that was recorded without a
+            // repository stays, because the owner is only filling in what was missing.
+            ...(repository === undefined
+              ? []
+              : [
+                  sql`
+                    UPDATE artifact SET repository = ${repository}, branch = CASE WHEN repository IS NULL THEN branch END
+                    WHERE id IN ${chosen} AND repository IS NOT ${repository}`,
+                ]),
+            sql`
+              DELETE FROM artifact_tag
+              WHERE artifact_id IN ${chosen} AND tag IN (SELECT value FROM json_each(${JSON.stringify(changes.removeTags)}))`,
+            sql`
+              INSERT OR IGNORE INTO artifact_tag (artifact_id, tag)
+              SELECT a.id, added.value FROM artifact a, json_each(${JSON.stringify(changes.addTags)}) added
+              WHERE a.id IN ${chosen}`,
+          ])
         })
 
         // Deleting the artifact row also deletes its revisions and tags, so the links stop working at once. The request to
@@ -417,7 +480,7 @@ export class Artifacts extends Context.Service<
           )
         }).pipe(Effect.withSpan("Artifacts.cleanUp"))
 
-        return Artifacts.of({ begin, beginRevision, receive, complete, get, open, list, remove, cleanUp })
+        return Artifacts.of({ begin, beginRevision, receive, complete, get, open, list, count, edit, remove, cleanUp })
       }),
     ).pipe(Layer.provide(Storage.layer(options.files)))
 }

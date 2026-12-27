@@ -1,12 +1,6 @@
-import type { Source } from "@artiflow/contract"
+import { repositoryFromRemote, type Source } from "@artiflow/contract"
 import { Effect, Path } from "effect"
 import { ChildProcess, ChildProcessSpawner } from "effect/process"
-
-/** Keeps only the path of a remote. Its host, user name and any password in it are left out. */
-export const repositoryFromRemote = (remote: string): string | undefined => {
-  const match = /^(?:[a-z+]+:\/\/[^/]+\/|[^/:]+:)(.+?)(?:\.git)?\/?$/i.exec(remote.trim())
-  return match?.[1]?.replace(/^\/+/, "") || undefined
-}
 
 const limit = (text: string) => text.slice(0, 300)
 

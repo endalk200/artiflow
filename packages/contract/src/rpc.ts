@@ -3,6 +3,8 @@ import { Rpc, RpcGroup, RpcMiddleware } from "effect/rpc"
 import { ArtifactNotFound, CliTokenNotFound, PublishRejected, Unauthorized, UploadIncomplete } from "./errors.ts"
 import {
   Artifact,
+  ArtifactChanges,
+  ArtifactCounts,
   ArtifactFile,
   ArtifactFilter,
   ArtifactId,
@@ -75,6 +77,9 @@ const OwnerRpcs = RpcGroup.make(
 ).middleware(OwnerOnly)
 
 const OwnerBrowserRpcs = RpcGroup.make(
+  Rpc.make("CountArtifacts", { payload: { filter: ArtifactFilter }, success: ArtifactCounts }),
+  /** Changes all of them or none. Artifacts that no longer exist are left out. */
+  Rpc.make("EditArtifacts", { payload: { ids: Schema.Array(ArtifactId), changes: ArtifactChanges } }),
   Rpc.make("ListCliTokens", { success: Schema.Array(CliToken) }),
   Rpc.make("CancelCliToken", { payload: { id: Schema.String }, error: CliTokenNotFound }),
 ).middleware(OwnerBrowserOnly)

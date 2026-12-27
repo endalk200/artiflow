@@ -156,7 +156,7 @@ export const publish = async (
     title?: string
     entry?: string | null
     tags?: ReadonlyArray<string>
-    source?: { repository?: string }
+    source?: { repository?: string; branch?: string }
   } = {},
 ) => {
   const target = await rpc(origin, headers, (client) =>
