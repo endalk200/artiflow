@@ -1,30 +1,15 @@
 ---
 name: source-context
-description: Fetch dependency source code so agents can inspect real implementations, tests, and version-specific behavior. Use when docs or types are insufficient, when debugging library internals, or when tasks require source-backed evidence. Triggers include "fetch source for", "read the source of", "how does X work internally", "get the implementation of", and "opensrc path".
+description: Fetch a dependency's source code to read its real implementation and tests. Use when docs or types don't explain a library's behavior, when debugging library internals, or when a claim needs evidence from the source.
 ---
 
 # Source Context
 
 Fetches dependency source code so agents can read implementations, not just types. Clones repositories at the correct version tag and caches them globally at `~/.opensrc/`.
 
-For anything beyond a quick one-file lookup, prefer running this work in a dedicated subagent.
+Read the source yourself when a handful of searches and file reads will answer the question. Use a subagent only for a large, independent investigation, such as tracing behavior across much of a library, where the raw source would crowd out the main thread.
 
-Use a dedicated subagent by default when you need to:
-
-- Inspect multiple files
-- Trace call paths across a library
-- Compare runtime code and tests
-- Verify edge-case behavior
-- Investigate version-specific behavior
-- Summarize findings without dumping raw source into the main thread
-
-Have the subagent:
-
-1. Resolve the correct source tree with `opensrc path ...`
-2. Inspect the fetched code with normal search and read tools
-3. Return only the relevant files, symbols, and conclusions
-
-Prompt the subagent with the full target and question, including any version or cwd constraints.
+Give the subagent the full target and question, including any version or cwd constraints. Have it resolve the source tree with `opensrc path ...` and return only the relevant files, symbols, and conclusions.
 
 ## Usage Examples
 
