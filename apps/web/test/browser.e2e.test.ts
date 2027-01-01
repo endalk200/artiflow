@@ -308,6 +308,160 @@ it.concurrent("keeps the list and the selection while Artiflow cannot be reached
   await context.close()
 })
 
+it.concurrent("shows what is stored, and removes one revision, all earlier ones, or the artifact", async ({
+  expect,
+}) => {
+  const file = (size: number) => [{ path: "a.txt", contentType: "text/plain", body: "a".repeat(size) }]
+  const details = { tags: ["stored"], source: { repository: "me/stored" } }
+  const large = await publish(origin, owner, file(1000), { title: "Stored large", ...details })
+  for (const size of [2000, 3000, 4000]) await revise(origin, owner, large.id, file(size))
+  const small = await publish(origin, owner, file(5000), { title: "Stored small", ...details })
+  await publish(origin, owner, file(100), { title: "Stored elsewhere" })
+  const context = await signedInContext()
+  const { page, problems } = await open(context, "/storage")
+  await page.getByLabel("Repository").selectOption("me/stored")
+  await page.getByText("2 artifacts, 15 kB").waitFor()
+  expect(new URL(page.url()).searchParams.get("repository")).toBe("me/stored")
+  const rows = page.getByRole("list", { name: "Artifacts" }).getByRole("button", { name: /^Stored/ })
+  expect(await rows.allTextContents()).toEqual(["Stored large", "Stored small"])
+  await shoot(page, "storage")
+
+  await page.getByRole("button", { name: "Stored large" }).click()
+  const revisions = page.getByRole("list", { name: "Revisions of Stored large" })
+  // The latest one stays, because the artifact link shows it.
+  await expect.poll(() => revisions.getByRole("button").count()).toBe(3)
+  expect(await revisions.getByRole("button", { name: "Remove revision 4" }).count()).toBe(0)
+  const opening = context.waitForEvent("page")
+  await page.getByRole("link", { name: "Open artifact" }).click()
+  const opened = await opening
+  await opened.getByRole("heading", { name: "Stored large" }).waitFor()
+  expect(opened.url()).toBe(`${origin}/a/${large.id}`)
+  await opened.close()
+  await revisions.getByRole("button", { name: "Remove revision 2" }).click()
+  await page.getByRole("heading", { name: "Remove revision 2 of “Stored large”?" }).waitFor()
+  await page.getByText("This frees 2.0 kB.").waitFor()
+  await shoot(page, "remove-revision")
+  await page.getByRole("button", { name: "Remove for good" }).click()
+  await page.getByText("Removed 1 revision and freed 2.0 kB.").waitFor()
+  await page.getByText("2 artifacts, 13 kB").waitFor()
+  await page.getByText("1 revision removed.").waitFor()
+  await expect.poll(() => page.evaluate(() => document.activeElement?.getAttribute("aria-label"))).toBe("Select all")
+
+  const status = async (path: string) => (await fetch(`${origin}${path}`)).status
+  expect(await status(`/c/${large.id}@2/`)).toBe(410)
+  await page.getByRole("checkbox", { name: "Select all" }).click()
+  await page.getByRole("button", { name: "Remove earlier revisions 4.0 kB" }).click()
+  await page.getByRole("heading", { name: "Remove 2 earlier revisions of “Stored large”?" }).waitFor()
+  await page.getByRole("button", { name: "Remove for good" }).click()
+  await page.getByText("2 artifacts, 9.0 kB").waitFor()
+  expect([await status(`/c/${large.id}@1/`), await status(`/c/${large.id}/`)]).toEqual([410, 200])
+
+  await page.getByRole("checkbox", { name: "Select Stored small" }).click()
+  await page.getByRole("button", { name: "Delete 5.0 kB" }).click()
+  await page.getByText("This frees 5.0 kB.").waitFor()
+  await page.getByRole("button", { name: "Delete for good" }).click()
+  await page.getByText("1 artifact, 4.0 kB").waitFor()
+  expect(await status(`/c/${small.id}/`)).toBe(404)
+  expect(problems).toEqual([])
+  await context.close()
+})
+
+it.concurrent("reads the filters of the storage page as text, and ignores what cannot be one", async ({ expect }) => {
+  const file = [{ path: "a.txt", contentType: "text/plain", body: "a" }]
+  await publish(origin, owner, file, { title: "Year tagged", tags: ["2027"] })
+  const context = await signedInContext()
+  const { page, problems } = await open(context, "/storage?tag=2027&olderThan=soon")
+  await page.getByRole("button", { name: "Year tagged" }).waitFor()
+  await page.getByText("1 artifact, 1 B").waitFor()
+  expect(await page.getByLabel("Last published").inputValue()).toBe("")
+  expect(problems).toEqual([])
+  await context.close()
+})
+
+it.concurrent("shows the details of a day and of a size bar, by pointer and by keyboard", async ({ expect }) => {
+  const file = [{ path: "a.txt", contentType: "text/plain", body: "a" }]
+  await publish(origin, owner, file, { title: "Charted with quite a long title that fills the box", tags: ["charted"] })
+  const context = await signedInContext()
+  const { page, problems } = await open(context, "/storage?tag=charted")
+  await page.setViewportSize({ width: 390, height: 844 })
+  const chart = page.getByRole("img", { name: /^Space used/ })
+  const details = page.getByRole("region", { name: "Space used" }).getByText(/ used, /)
+  const box = await chart.boundingBox()
+  if (box === null) throw new Error("The chart is not visible")
+  for (const share of [0.15, 0.3, 0.5, 0.55, 0.7, 1]) {
+    await page.mouse.move(box.x + box.width * share - 1, box.y + 100)
+    const shown = await details.locator("..").boundingBox()
+    expect(shown?.x).toBeGreaterThanOrEqual(0)
+    expect((shown?.x ?? 0) + (shown?.width ?? 0)).toBeLessThanOrEqual(390)
+  }
+  await page.mouse.move(0, 0)
+  await details.waitFor({ state: "detached" })
+
+  const day = page.getByRole("slider", { name: "Day" })
+  await day.focus()
+  await details.waitFor()
+  expect(await day.getAttribute("aria-valuetext")).toMatch(/ used, .* earlier revisions, published /)
+  const today = await day.getAttribute("aria-valuetext")
+  await page.keyboard.press("ArrowLeft")
+  await expect.poll(() => day.getAttribute("aria-valuetext")).not.toBe(today)
+  await day.blur()
+  await details.waitFor({ state: "detached" })
+
+  await page.setViewportSize({ width: 1200, height: 800 })
+  const row = page.getByRole("list", { name: "Artifacts" }).getByRole("listitem")
+  await row.scrollIntoViewIfNeeded()
+  const tooltip = await row.locator(".bg-latest").evaluate((bar) => {
+    const { left, top, height } = bar.getBoundingClientRect()
+    return document
+      .elementFromPoint(left, top + height / 2)
+      ?.closest("[title]")
+      ?.getAttribute("title")
+  })
+  expect(tooltip).toBe("Latest revision 1 B, earlier revisions 0 B")
+  expect(problems).toEqual([])
+  await context.close()
+})
+
+it.concurrent("leads from a removed revision to the latest one, also for someone who has it open", async ({
+  expect,
+}) => {
+  const html = (path: string, body: string) => ({ path, contentType: "text/html; charset=utf-8", body })
+  const image = { path: "b.svg", contentType: "image/svg+xml", body: '<svg xmlns="http://www.w3.org/2000/svg"/>' }
+  const data = { path: "d.bin", contentType: "application/octet-stream", body: "01" }
+  const files = [html("a.html", "<h1>First a</h1>"), image, html("c.html", "<h1>First c</h1>"), data]
+  const { id, revision } = await publish(origin, owner, files, { entry: null, title: "Removed while read" })
+  const context = await chrome.newContext()
+  const { page } = await open(context, `/a/${id}`)
+  const frame = page.frameLocator("iframe")
+  await frame.getByRole("heading", { name: "First a" }).waitFor()
+  await revise(origin, owner, id, [html("a.html", "<h1>Second a</h1>")])
+  await rpc(origin, owner, (client) => client.RemoveRevisions({ id, revisions: [revision] }))
+
+  await page.getByRole("button", { name: "c.html" }).click()
+  await frame.getByRole("heading", { name: "This revision was removed" }).waitFor()
+  await shoot(page, "removed-in-frame")
+  const opening = context.waitForEvent("page")
+  await frame.getByRole("link", { name: "Open the latest revision" }).click()
+  await (await opening).frameLocator("iframe").getByRole("heading", { name: "Second a" }).waitFor()
+
+  await page.getByRole("button", { name: "d.bin" }).click()
+  await page.getByRole("link", { name: "Download d.bin" }).click()
+  await page.getByRole("heading", { name: "This file could not be loaded" }).waitFor()
+  await page.getByRole("button", { name: "b.svg" }).click()
+  await page.getByRole("heading", { name: "This file could not be loaded" }).waitFor()
+  // It can also be a format that the browser does not know, which is still worth having.
+  await page.getByRole("link", { name: "Download b.svg" }).waitFor()
+  await page.getByRole("button", { name: "Reload the page" }).click()
+  await frame.getByRole("heading", { name: "Second a" }).waitFor()
+
+  await page.goto(`${origin}/c/${id}@1/a.html`)
+  await shoot(page, "removed")
+  await page.getByRole("link", { name: "Open the latest revision" }).click()
+  await frame.getByRole("heading", { name: "Second a" }).waitFor()
+  expect(context.pages().length).toBe(2)
+  await context.close()
+})
+
 it.concurrent("lets the header link clear a search, and stops offering older artifacts at the end", async ({
   expect,
 }) => {

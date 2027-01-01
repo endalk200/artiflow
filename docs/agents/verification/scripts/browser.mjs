@@ -11,6 +11,7 @@ const HELP = `Usage: verify <run-id> browser [options] <command>
   open <path>                 Open a path of this Artiflow, or a full address
   click <role> <name>         Click an element
   fill <role> <name> <value>  Replace the text of a field
+  choose <role> <name> <option>  Choose an option of a drop-down list
   press <key>                 Press a key, such as Escape
   wait <role> <name>          Wait until an element is visible
   gone <role> <name>          Wait until the page has loaded and no such element is visible
@@ -20,6 +21,7 @@ const HELP = `Usage: verify <run-id> browser [options] <command>
   problems                    Print the script and console errors since the launch
   tabs | tab <number>         List the open tabs, or switch to one
   size <width> <height>       Change the size of the window
+  scheme <light or dark>      Change the color scheme
 
 <role> is an ARIA role, "label" or "text". <name> must match exactly, or be a /regular expression/.
 Options go before the command:
@@ -124,6 +126,11 @@ const host = async (state, evidence, origin) => {
       await find(target, args).fill(args[2])
       return `filled ${args[0]} ${args[1]}`
     },
+    choose: async (target, args) => {
+      if (args[2] === undefined) throw new Error(HELP)
+      await find(target, args).selectOption({ label: args[2] })
+      return `chose ${args[2]} in ${args[1]}`
+    },
     press: async ({ page }, [key]) => {
       await page.keyboard.press(key)
       return `pressed ${key}`
@@ -168,6 +175,10 @@ const host = async (state, evidence, origin) => {
     size: async ({ page }, [width, height]) => {
       await page.setViewportSize({ width: Number(width), height: Number(height) })
       return `${width} x ${height}`
+    },
+    scheme: async ({ page }, [colorScheme]) => {
+      await page.emulateMedia({ colorScheme })
+      return `${colorScheme}`
     },
     help: () => HELP,
     // The next two go around the interface. Only launch and doctor use them.

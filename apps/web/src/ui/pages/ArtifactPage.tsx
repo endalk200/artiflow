@@ -6,7 +6,7 @@ import { AsyncResult } from "effect/reactivity"
 import { Download, ExternalLink, File, FileText, Image, type LucideIcon, Music, Video } from "lucide-react"
 import { useEffect, useState } from "react"
 import { Api } from "../api.ts"
-import { ButtonLink, CopyButton, FullPageNotice, HomeLink, Notice } from "../components.tsx"
+import { Button, ButtonLink, CopyButton, FullPageNotice, HomeLink, Notice } from "../components.tsx"
 import { formatCount, formatDate, formatSize } from "../format.ts"
 
 type PreviewKind = "page" | "pdf" | "image" | "video" | "audio"
@@ -30,6 +30,40 @@ const KIND_ICONS: Record<PreviewKind, LucideIcon> = {
 function Preview({ artifact, file }: { readonly artifact: Artifact; readonly file: ArtifactFile }) {
   // The revision this page describes, because a newer one can have other files by now.
   const url = contentFilePath(artifact.id, file.path, artifact.revision)
+  const [failed, setFailed] = useState(false)
+  const onError = () => setFailed(true)
+  // The browser only says that a download failed, so this finds out whether the file is still there.
+  const checkDownload = () =>
+    void fetch(url, { method: "HEAD" }).then(
+      (response) => response.ok || onError(),
+      () => onError(),
+    )
+  const download = (
+    <ButtonLink
+      href={url}
+      download={file.path.split("/").at(-1)}
+      aria-label={`Download ${file.path}`}
+      onClick={checkDownload}
+    >
+      <Download className="size-3.5" aria-hidden="true" />
+      Download
+    </ButtonLink>
+  )
+  // A removed revision explains itself in a frame, but not where a picture or a video should be.
+  if (failed) {
+    return (
+      <Notice title="This file could not be loaded">
+        <p className="mb-5">
+          The owner may have removed it after you opened this page, and then reloading shows the latest revision. It can
+          also be a format that your browser does not support.
+        </p>
+        <div className="flex flex-wrap justify-center gap-2">
+          <Button onClick={() => location.reload()}>Reload the page</Button>
+          {download}
+        </div>
+      </Notice>
+    )
+  }
   switch (previewKind(file.contentType)) {
     case "page":
       return (
@@ -48,21 +82,21 @@ function Preview({ artifact, file }: { readonly artifact: Artifact; readonly fil
     case "image":
       return (
         <div className="flex flex-1 items-center justify-center p-4">
-          <img src={url} alt={artifact.title} className="max-h-full max-w-full" />
+          <img src={url} alt={artifact.title} onError={onError} className="max-h-full max-w-full" />
         </div>
       )
     case "video":
       return (
         <div className="flex flex-1 items-center justify-center p-4">
           {/* oxlint-disable-next-line jsx-a11y/media-has-caption -- an artifact has no separate captions to offer */}
-          <video src={url} controls className="max-h-[80vh] max-w-full" />
+          <video src={url} controls onError={onError} className="max-h-[80vh] max-w-full" />
         </div>
       )
     case "audio":
       return (
         <div className="flex flex-1 items-center justify-center p-4">
           {/* oxlint-disable-next-line jsx-a11y/media-has-caption -- an artifact has no separate captions to offer */}
-          <audio src={url} controls className="w-full max-w-lg" />
+          <audio src={url} controls onError={onError} className="w-full max-w-lg" />
         </div>
       )
     case undefined:
@@ -71,10 +105,7 @@ function Preview({ artifact, file }: { readonly artifact: Artifact; readonly fil
           <p className="mb-5 break-all">
             {file.path}, {formatSize(file.size)}
           </p>
-          <ButtonLink href={url} download={file.path.split("/").at(-1)} aria-label={`Download ${file.path}`}>
-            <Download className="size-3.5" aria-hidden="true" />
-            Download
-          </ButtonLink>
+          {download}
         </Notice>
       )
   }

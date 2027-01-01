@@ -17,7 +17,7 @@ The address of the artifact alone, with no Artiflow page around it, for full-win
 _Avoid_: Raw link, file URL
 
 **Revision**:
-One immutable published state of an artifact's files. An artifact starts with one revision and can gain more, while its title, tags, and source belong to the artifact as a whole.
+One immutable published state of an artifact's files. An artifact starts with one revision and can gain more, while its title, tags, and source belong to the artifact as a whole. The **latest revision** is the one with the highest number, and all others are **earlier revisions**.
 _Avoid_: Version, overwrite
 
 **Source**:
@@ -43,6 +43,10 @@ _Avoid_: Owner secret, API key, session
 **Publish**:
 To create a new artifact, or to add a revision to an artifact that is named explicitly.
 _Avoid_: Push, upload, deploy
+
+**Remove**:
+To take away an earlier revision for good, while the artifact and its link stay. The latest revision cannot be removed on its own.
+_Avoid_: Delete, which is for a whole artifact
 
 **Release**:
 A numbered state of Artiflow itself that people can install. It covers both the CLI and the server.

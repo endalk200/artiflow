@@ -21,7 +21,12 @@ export const daysUntil = (millis: number, now: number) => Math.max(0, Math.ceil(
 
 export const formatSize = (bytes: number) => {
   if (bytes < 1000) return `${bytes} B`
-  const [value, unit] = bytes < 1_000_000 ? [bytes / 1000, "kB"] : [bytes / 1_000_000, "MB"]
+  const [value, unit] =
+    bytes < 1_000_000
+      ? [bytes / 1000, "kB"]
+      : bytes < 1_000_000_000
+        ? [bytes / 1_000_000, "MB"]
+        : [bytes / 1_000_000_000, "GB"]
   return `${value < 10 ? value.toFixed(1) : Math.round(value)} ${unit}`
 }
 

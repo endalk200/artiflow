@@ -56,6 +56,7 @@ Keep implementation details out of the map. Name only user paths, stable handles
 - [Publish an artifact](./publish-an-artifact.md) covers publishing a file or folder, revisions, titles, tags, and publishing from CI.
 - [Open an artifact](./open-an-artifact.md) covers the artifact link, the content link, earlier revisions, previews and the list of files.
 - [Find, organize and delete artifacts](./find-and-delete-artifacts.md) covers the list, search, filters, editing a selection and deletion.
+- [See what is stored, and remove revisions](./see-and-free-storage.md) covers the Storage page, its chart and filters, removing revisions, and the links to them.
 - [Sign in as the owner](./sign-in-as-the-owner.md) covers the owner secret, a refused secret, signing out, and what a visitor cannot see.
 - [Connect a CLI](./connect-a-cli.md) covers approving and denying a CLI, tokens for CI, logging out, and cancelling a token.
 

@@ -1,5 +1,5 @@
 import { Schema } from "effect"
-import { ArtifactId, FilePath } from "./models.ts"
+import { ArtifactId, FilePath, RevisionNumber } from "./models.ts"
 
 export class Unauthorized extends Schema.TaggedError<Unauthorized, { readonly brand: unique symbol }>()(
   "Unauthorized",
@@ -36,6 +36,16 @@ export class UploadIncomplete extends Schema.TaggedError<UploadIncomplete, { rea
 ) {
   override get message() {
     return `${this.missing.length} file(s) have not been uploaded`
+  }
+}
+
+/** The artifact link shows the latest revision, and an unfinished one is still being published, so both have to stay. */
+export class RevisionInUse extends Schema.TaggedError<RevisionInUse, { readonly brand: unique symbol }>()(
+  "RevisionInUse",
+  { revisions: Schema.Array(RevisionNumber) },
+) {
+  override get message() {
+    return `Only an earlier revision can be removed, and these are not: ${this.revisions.join(", ")}`
   }
 }
 
