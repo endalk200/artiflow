@@ -371,9 +371,11 @@ it.concurrent("reads filters and codes in the address as text, even when they lo
   expect,
 }) => {
   const files = [{ path: "a.txt", contentType: "text/plain", body: "a" }]
-  await publish(origin, owner, files, { title: "Numeric tag", tags: ["1e3"] })
+  await publish(origin, owner, files, { title: "Numeric tag", tags: ["1e3", "1984"] })
   const context = await signedInContext()
   const { page } = await open(context, "/?tag=1e3")
+  await page.getByRole("link", { name: "Numeric tag" }).waitFor()
+  await page.goto(`${origin}/?tag=1984`)
   await page.getByRole("link", { name: "Numeric tag" }).waitFor()
   await page.goto(`${origin}/connect?user_code=23E45678`)
   await page.getByText("This CLI cannot be connected").waitFor()

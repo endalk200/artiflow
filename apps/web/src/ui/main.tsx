@@ -5,11 +5,9 @@ import {
   createRoute,
   createRouter,
   Outlet,
-  parseSearchWith,
   RouterProvider,
   stringifySearchWith,
 } from "@tanstack/react-router"
-import { Schema } from "effect"
 import { StrictMode } from "react"
 import { createRoot } from "react-dom/client"
 import { FullPageNotice } from "./components.tsx"
@@ -18,6 +16,7 @@ import { ArtifactPage } from "./pages/ArtifactPage.tsx"
 import { ArtifactsPage } from "./pages/ArtifactsPage.tsx"
 import { ConnectPage } from "./pages/ConnectPage.tsx"
 import { TokensPage } from "./pages/TokensPage.tsx"
+import { parseSearch, readSearch } from "./readSearch.ts"
 import "./styles.css"
 
 const rootRoute = createRootRoute({
@@ -28,24 +27,10 @@ const rootRoute = createRootRoute({
   errorComponent: () => <FullPageNotice title="Something went wrong">Reload the page to try again.</FullPageNotice>,
 })
 
-const decodeFilter = Schema.decodeUnknownOption(ArtifactFilter)
-
-/** Keeps every filter that is valid on its own, so one bad value in the address does not lose the others. */
-const readFilter = (search: Record<string, unknown>): ArtifactFilter =>
-  Object.assign(
-    {},
-    ...Object.keys(ArtifactFilter.fields).flatMap((name) => {
-      const value = search[name]
-      if (value === undefined || value === "") return []
-      const decoded = decodeFilter({ [name]: value })
-      return decoded._tag === "Some" ? [decoded.value] : []
-    }),
-  )
-
 const artifactsRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/",
-  validateSearch: readFilter,
+  validateSearch: readSearch(ArtifactFilter),
   component: () => (
     <OwnerArea>
       <ArtifactsPage />
@@ -78,8 +63,7 @@ const connectRoute = createRoute({
 const artifactRoute = createRoute({ getParentRoute: () => rootRoute, path: "/a/$id", component: ArtifactPage })
 
 const router = createRouter({
-  // The default reads values as JSON, which would turn the code "23E45678" or the branch "1.0" into a number.
-  parseSearch: parseSearchWith((value) => value),
+  parseSearch,
   stringifySearch: stringifySearchWith(String),
   routeTree: rootRoute.addChildren([artifactsRoute, tokensRoute, connectRoute, artifactRoute]),
 })
