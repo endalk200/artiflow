@@ -242,7 +242,8 @@ it.concurrent("keeps a recorded repository exactly as it is, even one that looks
   await context.close()
 })
 
-it.concurrent("deletes a selection, and offers to try again when only some could be deleted", async ({ expect }) => {
+// Runs on its own, because `sql` locks the database for a moment, and requests of other tests would fail then.
+it("deletes a selection, and offers to try again when only some could be deleted", async ({ expect }) => {
   const file = [{ path: "a.txt", contentType: "text/plain", body: "a" }]
   const doomed = await publish(origin, owner, file, { title: "Selected one" })
   const stuck = await publish(origin, owner, file, { title: "Selected two" })
