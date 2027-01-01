@@ -29,7 +29,7 @@ Artiflow stores files in R2, which you turn on once for your account. Open **Sto
 1. Get the code of the latest release and its dependencies:
 
    ```sh
-   git clone --branch v0.5.1 https://github.com/endalk200/artiflow.git
+   git clone --branch v0.5.2 https://github.com/endalk200/artiflow.git
    cd artiflow
    bun install
    cd apps/web
@@ -63,7 +63,7 @@ Update the server and the CLI together. Your artifacts and your owner secret sta
 
 ```sh
 git fetch --tags
-git checkout v0.5.1
+git checkout v0.5.2
 bun install
 (cd apps/web && bun run deploy)
 npm install --global artiflow@latest

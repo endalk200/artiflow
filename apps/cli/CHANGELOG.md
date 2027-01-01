@@ -1,5 +1,19 @@
 # artiflow
 
+## 0.5.2
+
+This version adds a Storage page, which is part of the server. Deploy the server to get it, and confirm the database migration when Wrangler asks. A CLI and a server of version 0.5.0 or 0.5.1 still work with the ones of this version.
+
+- See how much space all your artifacts and their revisions use on the new **Storage** page, how that grew over the last 90 days, and which artifacts use the most.
+- Remove earlier revisions that you no longer need, one at a time or together. The artifact link keeps working. A removal cannot be undone.
+- Take back a secret without losing the link: publish a corrected revision, and then remove the earlier one. Replace the secret as well, because someone may have copied it.
+- Anyone who opens the link to a removed revision learns that it was removed, and can go on to the latest one.
+- Get an explanation when a file no longer loads on an artifact page that was open for a while.
+- Filter by a tag or branch that is a number, such as `2027`. Nothing matched before.
+- The Artiflow Skill now tells coding agents about both ways to handle a leak. Install the skill again to get this: `npx skills add endalk200/artiflow --skill artiflow`.
+
+To install or update the server, follow the [README](https://github.com/endalk200/artiflow/blob/v0.5.2/README.md).
+
 ## 0.5.1
 
 This version is mostly about your list of artifacts, which is part of the server. Deploy the server to get it. A CLI and a server of version 0.5.0 still work with the ones of this version.
