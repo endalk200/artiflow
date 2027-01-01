@@ -22,6 +22,8 @@ const HandlersLayer = ArtiflowRpcs.toLayer(
       CancelOwnCliToken: (_, { headers }) => hideInternals(access.cancelOwnCliToken(headers)),
       CountArtifacts: ({ filter }) => hideInternals(artifacts.count(filter)),
       EditArtifacts: ({ ids, changes }) => hideInternals(artifacts.edit(ids, changes)),
+      GetStorage: () => hideInternals(artifacts.stored),
+      RemoveRevisions: ({ id, revisions }) => hideInternals(artifacts.removeRevisions(id, revisions)),
       ListCliTokens: () => hideInternals(access.listCliTokens),
       CancelCliToken: ({ id }) => hideInternals(access.cancelCliToken(id)),
     })

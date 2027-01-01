@@ -1,6 +1,13 @@
 import { Schema } from "effect"
 import { Rpc, RpcGroup, RpcMiddleware } from "effect/rpc"
-import { ArtifactNotFound, CliTokenNotFound, PublishRejected, Unauthorized, UploadIncomplete } from "./errors.ts"
+import {
+  ArtifactNotFound,
+  CliTokenNotFound,
+  PublishRejected,
+  RevisionInUse,
+  Unauthorized,
+  UploadIncomplete,
+} from "./errors.ts"
 import {
   Artifact,
   ArtifactChanges,
@@ -13,6 +20,7 @@ import {
   FilePath,
   RevisionNumber,
   Source,
+  StoredArtifact,
   Tag,
   Title,
 } from "./models.ts"
@@ -80,6 +88,13 @@ const OwnerBrowserRpcs = RpcGroup.make(
   Rpc.make("CountArtifacts", { payload: { filter: ArtifactFilter }, success: ArtifactCounts }),
   /** Changes all of them or none. Artifacts that no longer exist are left out. */
   Rpc.make("EditArtifacts", { payload: { ids: Schema.Array(ArtifactId), changes: ArtifactChanges } }),
+  /** Every published artifact, in no particular order. Uploads that are not finished are left out. */
+  Rpc.make("GetStorage", { success: Schema.Array(StoredArtifact) }),
+  /** Removes earlier revisions for good: all of them or none. Those that were removed before are left out. */
+  Rpc.make("RemoveRevisions", {
+    payload: { id: ArtifactId, revisions: Schema.Array(RevisionNumber) },
+    error: Schema.Union([ArtifactNotFound, RevisionInUse]),
+  }),
   Rpc.make("ListCliTokens", { success: Schema.Array(CliToken) }),
   Rpc.make("CancelCliToken", { payload: { id: Schema.String }, error: CliTokenNotFound }),
 ).middleware(OwnerBrowserOnly)

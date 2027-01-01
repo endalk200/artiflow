@@ -1,7 +1,7 @@
-import { ArtifactId, RevisionNumber } from "@artiflow/contract"
+import { ArtifactId, artifactLinkPath, RevisionNumber } from "@artiflow/contract"
 import { Effect, Option, Schema } from "effect"
 import { HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/http"
-import { Artifacts } from "./Artifacts.ts"
+import { Artifacts, type RevisionRemoved } from "./Artifacts.ts"
 import { hideInternals } from "./internalErrors.ts"
 
 const PREFIX = "/c/"
@@ -74,10 +74,47 @@ const isUnchanged = (header: string | undefined, etag: string) =>
     return value === "*" || value.replace(/^W\//, "") === etag
   })
 
-const notFound = HttpServerResponse.text("Not found", {
-  status: 404,
-  headers: { "cache-control": "no-store", "content-security-policy": SANDBOX },
-})
+const notFoundHeaders = { "cache-control": "no-store", "content-security-policy": SANDBOX }
+const notFound = HttpServerResponse.text("Not found", { status: 404, headers: notFoundHeaders })
+
+const removedPage = (id: ArtifactId, revision: RevisionNumber, framed: boolean) => `<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>This revision was removed</title>
+<style>
+  :root { color-scheme: light dark }
+  body { margin: 0; min-height: 100dvh; display: grid; place-content: center; padding: 2rem; box-sizing: border-box;
+    text-align: center; font: 15px/1.5 system-ui, sans-serif; background: light-dark(#fcfbfa, #181716);
+    color: light-dark(#67625d, #a09c94) }
+  h1 { margin: 0; font-size: 20px; color: light-dark(#1c1a19, #f1eee8) }
+  p { margin: .5rem 0 1.25rem }
+  a { color: light-dark(#3f58a6, #a9bae8); text-underline-offset: 4px }
+</style>
+<h1>This revision was removed</h1>
+<p>The owner removed revision ${revision} of this artifact. The latest revision is still available.</p>
+<a href="${artifactLinkPath(id)}"${framed ? ' target="_blank" rel="noopener"' : ""}>Open the latest revision</a>
+</html>
+`
+
+/** Explains what happened to anyone who opens the link. Whatever embeds it, such as an image, needs only the status. */
+const gone = (
+  id: ArtifactId,
+  { revision, message }: RevisionRemoved,
+  headers: Readonly<Record<string, string | undefined>>,
+) => {
+  const answer = {
+    status: 410,
+    headers: { ...notFoundHeaders, "referrer-policy": "no-referrer", "x-robots-tag": "noindex" },
+  }
+  if (headers["accept"]?.includes("text/html") !== true) return HttpServerResponse.text(message, answer)
+  // An Artiflow page cannot work inside the sandbox of a frame, so from there it opens in a tab of its own.
+  const framed = headers["sec-fetch-dest"] !== undefined && headers["sec-fetch-dest"] !== "document"
+  return HttpServerResponse.text(removedPage(id, revision, framed), {
+    ...answer,
+    contentType: "text/html; charset=utf-8",
+  })
+}
 
 const serve = Effect.gen(function* () {
   const artifacts = yield* Artifacts
@@ -87,10 +124,12 @@ const serve = Effect.gen(function* () {
   const url = new URL(web.url)
   const target = Option.getOrUndefined(parseTarget(url.pathname))
   if (target === undefined) return notFound
-  const opened = yield* hideInternals(artifacts.open(target.id, target.revision)).pipe(
-    Effect.catchTag("ArtifactNotFound", () => Effect.undefined),
-  )
-  if (opened === undefined) return notFound
+  const explain = {
+    ArtifactNotFound: () => Effect.succeed(notFound),
+    RevisionRemoved: (removed: RevisionRemoved) => Effect.succeed(gone(target.id, removed, request.headers)),
+  }
+  const opened = yield* hideInternals(artifacts.open(target.id, target.revision)).pipe(Effect.catchTags(explain))
+  if (HttpServerResponse.isHttpServerResponse(opened)) return opened
   const { artifact } = opened
 
   const base = `${PREFIX}${artifact.id}${target.revision === undefined ? "" : `@${target.revision}`}/`
@@ -134,7 +173,7 @@ const serve = Effect.gen(function* () {
   const part = range._tag === "Part" ? { offset: range.start, length } : undefined
   return yield* hideInternals(opened.read(file.path, part)).pipe(
     Effect.map((body) => HttpServerResponse.fromWeb(new Response(body, { status, headers }), { raw: true })),
-    Effect.catchTag("ArtifactNotFound", () => Effect.succeed(notFound)),
+    Effect.catchTags(explain),
   )
 })
 

@@ -20,6 +20,8 @@
   --warning: #8f5b00;
   --danger: #b3301f;
   --danger-tint: #faeae6;
+  --latest: #2a78d6;
+  --earlier: #eb6834;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -41,6 +43,8 @@
     --warning: #e5b566;
     --danger: #f29180;
     --danger-tint: #3a211c;
+    --latest: #3987e5;
+    --earlier: #d95926;
   }
 }
 
@@ -62,6 +66,8 @@
   --color-warning: var(--warning);
   --color-danger: var(--danger);
   --color-danger-tint: var(--danger-tint);
+  --color-latest: var(--latest);
+  --color-earlier: var(--earlier);
   --font-sans: "Instrument Sans Variable", system-ui, sans-serif;
   --font-mono: "Geist Mono Variable", ui-monospace, monospace;
   --animate-late: late 300ms ease-out 200ms both;

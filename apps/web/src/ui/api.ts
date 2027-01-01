@@ -1,4 +1,4 @@
-import { ArtifactFilter, type ArtifactId, ArtiflowRpcs, RPC_PATH } from "@artiflow/contract"
+import { ArtifactFilter, type ArtifactId, ArtiflowRpcs, RPC_PATH, type RevisionNumber } from "@artiflow/contract"
 import { Cause, Effect, Layer, Option, Schema, Stream } from "effect"
 import { FetchHttpClient, HttpClient, HttpClientRequest, HttpClientResponse } from "effect/http"
 import { Atom, AtomRpc, Reactivity } from "effect/reactivity"
@@ -55,25 +55,48 @@ export const artifactCountsAtom = (filter: ArtifactFilter) =>
 export const editArtifactsAtom = Api.mutation("EditArtifacts")
 export const editArtifactsKeys = ARTIFACTS
 
+/** Everything that is stored, with the size of every revision. */
+export const storageAtom = Api.query("GetStorage", undefined, { reactivityKeys: ARTIFACTS })
+
 /**
- * Deletes each artifact with a request of its own, because the files of many artifacts are too much work for one. A
- * failure does not stop the others. The result is the ids that could not be deleted, so that they can be tried again.
+ * Changes each artifact with a request of its own, because the files of many artifacts are too much work for one. A
+ * failure does not stop the others. The result is the ids that failed, so that they can be tried again.
  */
+const changeEach = Effect.fnUntraced(function* <Target extends { readonly id: ArtifactId }, E, R>(
+  targets: ReadonlyArray<Target>,
+  change: (target: Target) => Effect.Effect<void, E, R>,
+) {
+  const [, failed] = yield* Effect.partition(
+    targets,
+    (target) =>
+      change(target).pipe(
+        // Also when the server broke, which is a defect here.
+        Effect.catchCause((cause) => (Cause.hasInterrupts(cause) ? Effect.interrupt : Effect.fail(target.id))),
+      ),
+    { concurrency: 5 },
+  )
+  if (failed.length < targets.length) yield* Reactivity.invalidate(ARTIFACTS)
+  return failed
+})
+
 export const deleteArtifactsAtom = Api.runtime.fn(
   Effect.fnUntraced(function* (ids: ReadonlyArray<ArtifactId>) {
     const api = yield* Api
-    const [, failed] = yield* Effect.partition(
-      ids,
-      (id) =>
-        api("DeleteArtifact", { id }).pipe(
-          Effect.catchTag("ArtifactNotFound", () => Effect.void),
-          // Also when the server broke, which is a defect here.
-          Effect.catchCause((cause) => (Cause.hasInterrupts(cause) ? Effect.interrupt : Effect.fail(id))),
-        ),
-      { concurrency: 5 },
+    return yield* changeEach(
+      ids.map((id) => ({ id })),
+      ({ id }) => api("DeleteArtifact", { id }).pipe(Effect.catchTag("ArtifactNotFound", () => Effect.void)),
     )
-    if (failed.length < ids.length) yield* Reactivity.invalidate(ARTIFACTS)
-    return failed
+  }),
+)
+
+export const removeRevisionsAtom = Api.runtime.fn(
+  Effect.fnUntraced(function* (
+    targets: ReadonlyArray<{ readonly id: ArtifactId; readonly revisions: ReadonlyArray<RevisionNumber> }>,
+  ) {
+    const api = yield* Api
+    return yield* changeEach(targets, ({ id, revisions }) =>
+      api("RemoveRevisions", { id, revisions }).pipe(Effect.catchTag("ArtifactNotFound", () => Effect.void)),
+    )
   }),
 )
 

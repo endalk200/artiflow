@@ -1,4 +1,4 @@
-import type { ArtifactChanges, ArtifactCounts, ArtifactSummary } from "@artiflow/contract"
+import type { ArtifactChanges, ArtifactCounts, ArtifactSummary, StoredArtifact } from "@artiflow/contract"
 import {
   type Artifact,
   ArtifactFile,
@@ -8,6 +8,7 @@ import {
   type ArtifactPage,
   FilePath,
   PublishRejected,
+  RevisionInUse,
   RevisionNumber,
   type Source,
   UploadIncomplete,
@@ -66,14 +67,27 @@ export class WrongFileSize extends Schema.TaggedError<WrongFileSize, { readonly 
   }
 }
 
+/** The owner removed this revision, while its artifact is still published. */
+export class RevisionRemoved extends Schema.TaggedError<RevisionRemoved, { readonly brand: unique symbol }>()(
+  "RevisionRemoved",
+  { revision: RevisionNumber },
+) {
+  override get message() {
+    return `Revision ${this.revision} was removed`
+  }
+}
+
 /** One published revision, and a way to read its files. */
 export interface OpenArtifact {
   readonly artifact: Artifact
   /**
    * The content of one of its files. This fails when the file is not there, such as after the artifact was deleted. Only
-   * `open` finds out whether it was deleted, because the files can stay for a while.
+   * `open` finds out for sure whether it was deleted or removed, because the files can stay for a while.
    */
-  readonly read: (path: FilePath, range?: ByteRange) => Effect.Effect<ReadableStream, ArtifactNotFound | Failure>
+  readonly read: (
+    path: FilePath,
+    range?: ByteRange,
+  ) => Effect.Effect<ReadableStream, ArtifactNotFound | RevisionRemoved | Failure>
 }
 
 type Failure = SqlError.SqlError | StorageError | Schema.SchemaError
@@ -110,6 +124,17 @@ const decodeTotals = Schema.decodeUnknownEffect(Schema.Array(Schema.Struct({ cou
 const decodeCounts = Schema.decodeUnknownEffect(
   Schema.Array(Schema.Struct({ value: Schema.NullOr(Schema.String), count: Schema.Int })),
 )
+const StoredRow = Schema.Struct({
+  id: ArtifactId,
+  title: Schema.String,
+  repository: Schema.NullOr(Schema.String),
+  tags: Schema.fromJsonString(Schema.Array(Schema.String)),
+  revisions: Schema.fromJsonString(
+    Schema.NonEmptyArray(Schema.Struct({ number: RevisionNumber, size: Schema.Int, createdAt: Schema.Finite })),
+  ),
+  removedRevisions: Schema.Int,
+})
+const decodeStored = Schema.decodeUnknownEffect(Schema.Array(StoredRow))
 const encodeFiles = Schema.encodeEffect(Schema.fromJsonString(Schema.Array(ArtifactFile)))
 
 const toArtifact = (id: ArtifactId, row: typeof RevisionRow.Type): Artifact => ({
@@ -196,13 +221,23 @@ export class Artifacts extends Context.Service<
     readonly open: (
       id: ArtifactId,
       revision?: RevisionNumber,
-    ) => Effect.Effect<OpenArtifact, ArtifactNotFound | Failure>
+    ) => Effect.Effect<OpenArtifact, ArtifactNotFound | RevisionRemoved | Failure>
     readonly list: (filter: ArtifactFilter, cursor: string | null) => Effect.Effect<typeof ArtifactPage.Type, Failure>
     /** Counts what a filter matches, and what it would match with each other repository or tag. */
     readonly count: (filter: ArtifactFilter) => Effect.Effect<ArtifactCounts, Failure>
     /** Changes the details of all the artifacts at once. Those that no longer exist are left out. */
     readonly edit: (ids: ReadonlyArray<ArtifactId>, changes: ArtifactChanges) => Effect.Effect<void, Failure>
     readonly remove: (id: ArtifactId) => Effect.Effect<void, ArtifactNotFound | Failure>
+    /** The size of every published revision of every published artifact. */
+    readonly stored: Effect.Effect<ReadonlyArray<StoredArtifact>, Failure>
+    /**
+     * Removes earlier revisions for good, all of them or none, while the artifact and its other revisions stay. Numbers
+     * that are not published revisions any more are left out.
+     */
+    readonly removeRevisions: (
+      id: ArtifactId,
+      revisions: ReadonlyArray<RevisionNumber>,
+    ) => Effect.Effect<void, ArtifactNotFound | RevisionInUse | Failure>
     /** Removes artifacts and revisions that were never completed, and files that nothing refers to any more. */
     readonly cleanUp: Effect.Effect<void, Failure>
   }
@@ -320,12 +355,25 @@ export class Artifacts extends Context.Service<
 
         const get = Effect.fn("Artifacts.get")((id: ArtifactId) => findPublished(id))
 
+        /** Tells a revision that the owner removed from one that never was. */
+        const explainMissing = Effect.fnUntraced(function* (
+          notFound: ArtifactNotFound,
+          revision: RevisionNumber | undefined,
+        ) {
+          if (revision === undefined) return yield* notFound
+          const removed = yield* sql`
+            SELECT 1 FROM removed_revision WHERE artifact_id = ${notFound.id} AND number = ${revision}`
+          return yield* removed.length === 0 ? notFound : new RevisionRemoved({ revision })
+        })
+
         const open = Effect.fn("Artifacts.open")(function* (id: ArtifactId, revision?: RevisionNumber) {
-          const artifact = yield* findPublished(id, revision)
+          const artifact = yield* findPublished(id, revision).pipe(
+            Effect.catchTag("ArtifactNotFound", (notFound) => explainMissing(notFound, revision)),
+          )
           const read = Effect.fn("Artifacts.read")(function* (path: FilePath, range?: ByteRange) {
             // The revision that was found, because a newer one can be the latest by now.
             const body = yield* storage.get({ id, revision: artifact.revision, path }, range)
-            return body === null ? yield* new ArtifactNotFound({ id }) : body
+            return body === null ? yield* explainMissing(new ArtifactNotFound({ id }), revision) : body
           })
           return { artifact, read }
         })
@@ -428,6 +476,57 @@ export class Artifacts extends Context.Service<
             .pipe(Effect.catch((error) => Effect.logWarning("A later clean-up will remove the files", error)))
         })
 
+        const stored = Effect.gen(function* () {
+          const rows = yield* sql`
+            SELECT a.id, a.title, a.repository,
+              (SELECT json_group_array(t.tag) FROM artifact_tag t WHERE t.artifact_id = a.id) AS tags,
+              (SELECT json_group_array(
+                  json_object('number', r.number, 'size', r.total_size, 'createdAt', r.created_at) ORDER BY r.number)
+                FROM revision r WHERE r.artifact_id = a.id AND r.published_at IS NOT NULL) AS revisions,
+              (SELECT count(*) FROM removed_revision d WHERE d.artifact_id = a.id) AS removedRevisions
+            FROM artifact a WHERE a.current_revision IS NOT NULL`
+          return yield* decodeStored(rows)
+        }).pipe(Effect.withSpan("Artifacts.stored"))
+
+        // Works like deleting an artifact: the links stop at once, and the request to remove the files stays for a day.
+        const removeRevisions = Effect.fn("Artifacts.removeRevisions")(function* (
+          id: ArtifactId,
+          revisions: ReadonlyArray<RevisionNumber>,
+        ) {
+          const now = yield* Clock.currentTimeMillis
+          // One JSON value, because D1 allows only 100 parameters in a statement.
+          const chosen = sql`r.artifact_id = ${id} AND r.number IN (SELECT value FROM json_each(${JSON.stringify(revisions)}))`
+          // A revision with a lower number than the latest one can still be on its way, and then it has to stay too.
+          const inUse = sql`
+            SELECT r.artifact_id AS id, r.number FROM revision r JOIN artifact a ON a.id = r.artifact_id
+            WHERE ${chosen} AND (r.published_at IS NULL OR r.number >= a.current_revision)`
+          const removable = sql`FROM revision r WHERE ${chosen} AND NOT EXISTS (${inUse})`
+          // The batch is one transaction, so nothing can be published or become the latest between these statements.
+          const [found, blocked, , , removed] = yield* sql.batch([
+            sql`SELECT id FROM artifact WHERE id = ${id} AND current_revision IS NOT NULL`,
+            inUse,
+            sql`INSERT INTO removed_revision (artifact_id, number) SELECT r.artifact_id, r.number ${removable}`,
+            sql`
+              INSERT OR IGNORE INTO revision_file_removal (artifact_id, number, requested_at)
+              SELECT r.artifact_id, r.number, ${now} ${removable}`,
+            sql`
+              DELETE FROM revision
+              WHERE artifact_id = ${id} AND number IN (SELECT number FROM removed_revision WHERE artifact_id = ${id})
+              RETURNING artifact_id AS id, number`,
+          ])
+          if (found.length === 0) return yield* new ArtifactNotFound({ id })
+          const kept = yield* decodeNumbers(blocked)
+          if (kept.length > 0) return yield* new RevisionInUse({ revisions: kept.map(({ number }) => number) })
+          yield* Effect.forEach(
+            yield* decodeNumbers(removed),
+            ({ number }) =>
+              storage
+                .remove(id, number)
+                .pipe(Effect.catch((error) => Effect.logWarning("A later clean-up will remove the files", error))),
+            { discard: true },
+          )
+        })
+
         const cleanUp = Effect.gen(function* () {
           const now = yield* Clock.currentTimeMillis
           const limit = now - UPLOAD_LIMIT_MILLIS
@@ -480,7 +579,21 @@ export class Artifacts extends Context.Service<
           )
         }).pipe(Effect.withSpan("Artifacts.cleanUp"))
 
-        return Artifacts.of({ begin, beginRevision, receive, complete, get, open, list, count, edit, remove, cleanUp })
+        return Artifacts.of({
+          begin,
+          beginRevision,
+          receive,
+          complete,
+          get,
+          open,
+          list,
+          count,
+          edit,
+          remove,
+          stored,
+          removeRevisions,
+          cleanUp,
+        })
       }),
     ).pipe(Layer.provide(Storage.layer(options.files)))
 }

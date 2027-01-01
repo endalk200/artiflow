@@ -62,6 +62,17 @@ export function IconButton({
   )
 }
 
+/** A button in the bar above a list, for what is selected there. */
+export function BarButton({ danger = false, ...props }: ComponentProps<"button"> & { readonly danger?: boolean }) {
+  return (
+    <button
+      type="button"
+      className={`inline-flex h-8 items-center gap-1.5 rounded-md px-2.5 text-[13px] font-medium transition-colors ${danger ? "enabled:hover:bg-danger-tint enabled:hover:text-danger" : "enabled:hover:bg-raised"}`}
+      {...props}
+    />
+  )
+}
+
 type CopyState = "idle" | "copied" | "failed"
 const COPY_ICONS = { idle: Copy, copied: Check, failed: X } as const
 

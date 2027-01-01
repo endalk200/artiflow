@@ -123,6 +123,21 @@ export const ArtifactChanges = Schema.Struct({
 })
 export type ArtifactChanges = typeof ArtifactChanges.Type
 
+/** An artifact with the space that each of its published revisions uses. */
+export const StoredArtifact = Schema.Struct({
+  id: ArtifactId,
+  title: Title,
+  repository: Schema.NullOr(Schema.String),
+  tags: Schema.Array(Tag),
+  /** Oldest first, so the last one is the latest. */
+  revisions: Schema.NonEmptyArray(
+    Schema.Struct({ number: RevisionNumber, size: Schema.Int, createdAt: Schema.Finite }),
+  ),
+  /** How many revisions the owner removed. */
+  removedRevisions: Schema.Int,
+})
+export type StoredArtifact = typeof StoredArtifact.Type
+
 export const CliToken = Schema.Struct({
   id: Schema.String,
   name: Schema.String,

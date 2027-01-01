@@ -57,7 +57,7 @@ artiflow publish <path> --artifact <link> --json
 
 Publish a revision when the owner asks to change what a link shows, including a link from earlier in this conversation. When they ask only for a change to the source or a draft, make it, and offer to publish the revision. Publish a new artifact for anything else. To find an older artifact, run `artiflow list --search <text> --json`, which searches titles. Ask the owner for the link unless exactly one fits.
 
-A revision replaces all files, so publish the complete folder again, with the same `--entry` if it had one. It keeps the title and the tags. Add `--title` only to rename the artifact. Anyone who has the link can still open the earlier revisions, so tell the owner when a correction matters for that reason.
+A revision replaces all files, so publish the complete folder again, with the same `--entry` if it had one. It keeps the title and the tags. Add `--title` only to rename the artifact. Anyone who has the link can still open the earlier revisions until the owner removes them, so tell the owner when a correction matters for that reason.
 
 ## 4. Report the link
 
@@ -67,11 +67,14 @@ The first time that you publish for the owner in a conversation, say that anyone
 
 ## When something leaked
 
-**A revision cannot hide a leak**, because every earlier revision stays available to anyone who has the link. As soon as you notice that a published artifact contains a secret or private data:
+**A revision alone cannot hide a leak**, because every earlier revision stays available to anyone who has the link until the owner removes it. As soon as you notice that a published artifact contains a secret or private data:
 
 1. Tell the owner what leaked and in which artifact. Recommend that they replace a leaked password, token, or key, because someone may have copied it.
-2. Offer to delete the artifact, and follow the steps below.
-3. Publish the corrected files as a new artifact if the owner still wants a link.
+2. Offer the owner two ways to take it back:
+   - **Keep the link.** Publish the corrected files as a revision. Then ask the owner to open `/storage` at the address of their Artiflow, choose the artifact, and remove every earlier revision that contains the leak. Only the owner can do this, in a browser. Say that the leak stays open until then.
+   - **Delete the artifact**, with the steps below. This stops the leak at once, but also the link. Publish the corrected files as a new artifact if the owner still wants one.
+
+If the address has no Storage page, the server is older than this skill. Then only deleting the artifact helps.
 
 ## Delete an artifact
 

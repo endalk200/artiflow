@@ -1238,6 +1238,272 @@
         }
       }
     },
+    "GetStorage": {
+      "payload": {
+        "dialect": "draft-2020-12",
+        "schema": {
+          "type": "null"
+        },
+        "definitions": {}
+      },
+      "success": {
+        "dialect": "draft-2020-12",
+        "schema": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "pattern": "^[0-9A-Za-z]{24}$"
+              },
+              "title": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200
+              },
+              "repository": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "tags": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "pattern": "^[a-z0-9][a-z0-9._-]{0,49}$"
+                }
+              },
+              "revisions": {
+                "type": "array",
+                "prefixItems": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "number": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 9007199254740991
+                      },
+                      "size": {
+                        "type": "integer",
+                        "minimum": -9007199254740991,
+                        "maximum": 9007199254740991
+                      },
+                      "createdAt": {
+                        "type": "number"
+                      }
+                    },
+                    "required": [
+                      "number",
+                      "size",
+                      "createdAt"
+                    ],
+                    "additionalProperties": true
+                  }
+                ],
+                "minItems": 1,
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "number": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 9007199254740991
+                    },
+                    "size": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    },
+                    "createdAt": {
+                      "type": "number"
+                    }
+                  },
+                  "required": [
+                    "number",
+                    "size",
+                    "createdAt"
+                  ],
+                  "additionalProperties": true
+                }
+              },
+              "removedRevisions": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              }
+            },
+            "required": [
+              "id",
+              "title",
+              "repository",
+              "tags",
+              "revisions",
+              "removedRevisions"
+            ],
+            "additionalProperties": true
+          }
+        },
+        "definitions": {}
+      },
+      "error": {
+        "dialect": "draft-2020-12",
+        "schema": {
+          "not": {}
+        },
+        "definitions": {}
+      },
+      "allowedBy": {
+        "@artiflow/contract/OwnerBrowserOnly": {
+          "dialect": "draft-2020-12",
+          "schema": {
+            "$ref": "#/$defs/UnauthorizedEncoded"
+          },
+          "definitions": {
+            "UnauthorizedEncoded": {
+              "type": "object",
+              "properties": {
+                "_tag": {
+                  "type": "string",
+                  "enum": [
+                    "Unauthorized"
+                  ]
+                }
+              },
+              "required": [
+                "_tag"
+              ],
+              "additionalProperties": true
+            }
+          }
+        }
+      }
+    },
+    "RemoveRevisions": {
+      "payload": {
+        "dialect": "draft-2020-12",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string",
+              "pattern": "^[0-9A-Za-z]{24}$"
+            },
+            "revisions": {
+              "type": "array",
+              "items": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 9007199254740991
+              }
+            }
+          },
+          "required": [
+            "id",
+            "revisions"
+          ],
+          "additionalProperties": true
+        },
+        "definitions": {}
+      },
+      "success": {
+        "dialect": "draft-2020-12",
+        "schema": {
+          "type": "null"
+        },
+        "definitions": {}
+      },
+      "error": {
+        "dialect": "draft-2020-12",
+        "schema": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ArtifactNotFoundEncoded"
+            },
+            {
+              "$ref": "#/$defs/RevisionInUseEncoded"
+            }
+          ]
+        },
+        "definitions": {
+          "ArtifactNotFoundEncoded": {
+            "type": "object",
+            "properties": {
+              "_tag": {
+                "type": "string",
+                "enum": [
+                  "ArtifactNotFound"
+                ]
+              },
+              "id": {
+                "type": "string",
+                "pattern": "^[0-9A-Za-z]{24}$"
+              }
+            },
+            "required": [
+              "_tag",
+              "id"
+            ],
+            "additionalProperties": true
+          },
+          "RevisionInUseEncoded": {
+            "type": "object",
+            "properties": {
+              "_tag": {
+                "type": "string",
+                "enum": [
+                  "RevisionInUse"
+                ]
+              },
+              "revisions": {
+                "type": "array",
+                "items": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 9007199254740991
+                }
+              }
+            },
+            "required": [
+              "_tag",
+              "revisions"
+            ],
+            "additionalProperties": true
+          }
+        }
+      },
+      "allowedBy": {
+        "@artiflow/contract/OwnerBrowserOnly": {
+          "dialect": "draft-2020-12",
+          "schema": {
+            "$ref": "#/$defs/UnauthorizedEncoded"
+          },
+          "definitions": {
+            "UnauthorizedEncoded": {
+              "type": "object",
+              "properties": {
+                "_tag": {
+                  "type": "string",
+                  "enum": [
+                    "Unauthorized"
+                  ]
+                }
+              },
+              "required": [
+                "_tag"
+              ],
+              "additionalProperties": true
+            }
+          }
+        }
+      }
+    },
     "ListCliTokens": {
       "payload": {
         "dialect": "draft-2020-12",

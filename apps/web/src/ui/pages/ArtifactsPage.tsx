@@ -1,17 +1,17 @@
-import { type ArtifactFilter, type ArtifactId, artifactLinkPath, type ArtifactSummary } from "@artiflow/contract"
+import { type ArtifactFilter, artifactLinkPath, type ArtifactSummary } from "@artiflow/contract"
 import { useAtom, useAtomValue } from "@effect/atom-react"
 import { Link, useNavigate, useSearch } from "@tanstack/react-router"
 import { Option } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import { BookMarked, Folder, GitBranch, type LucideIcon, Pencil, Search, Trash2 } from "lucide-react"
-import { type ComponentProps, type Ref, useEffect, useRef, useState } from "react"
-import { artifactCountsAtom, artifactsAtom, deleteArtifactsAtom } from "../api.ts"
+import { type Ref, useEffect, useRef, useState } from "react"
+import { artifactCountsAtom, artifactsAtom } from "../api.ts"
 import { ArtifactFilters, FilterLink, type FilterName } from "../ArtifactFilters.tsx"
 import {
+  BarButton,
   Button,
   Checkbox,
   Commands,
-  ConfirmDialog,
   CopyIconButton,
   ErrorText,
   IconButton,
@@ -21,7 +21,9 @@ import {
   PageHeader,
 } from "../components.tsx"
 import { EditArtifactsDialog } from "../EditArtifactsDialog.tsx"
+import { DeleteArtifactsDialog } from "../RemovalDialogs.tsx"
 import { useNow } from "../useNow.ts"
+import { useSelection } from "../useSelection.ts"
 import { formatAge, formatCount, formatDateTime, formatSize } from "../format.ts"
 
 const SOURCES = [
@@ -150,67 +152,6 @@ function ArtifactRow({
   )
 }
 
-const LISTED_TITLES = 5
-
-function DeleteDialog({
-  artifacts,
-  onClose,
-  onDeleted,
-}: {
-  readonly artifacts: ReadonlyArray<ArtifactSummary>
-  readonly onClose: () => void
-  readonly onDeleted: () => void
-}) {
-  const [result, remove] = useAtom(deleteArtifactsAtom, { mode: "promiseExit" })
-  // Shrinks when only some could be deleted, so that trying again is about the others.
-  const [remaining, setRemaining] = useState(artifacts)
-  const [failed, setFailed] = useState(false)
-  const confirm = async () => {
-    setFailed(false)
-    const exit = await remove(remaining.map((artifact) => artifact.id))
-    if (exit._tag === "Success" && exit.value.length === 0) {
-      onDeleted()
-      return
-    }
-    if (exit._tag === "Success") setRemaining(remaining.filter((artifact) => exit.value.includes(artifact.id)))
-    setFailed(true)
-  }
-  const [first] = remaining
-  const single = remaining.length === 1 && first !== undefined
-  const unlisted = remaining.length - LISTED_TITLES
-  return (
-    <ConfirmDialog
-      title={single ? "Delete this artifact?" : `Delete ${remaining.length} artifacts?`}
-      action="Delete for good"
-      decline={single ? "Keep it" : "Keep them"}
-      busy={result.waiting}
-      error={
-        failed
-          ? `${single ? "This artifact" : "These artifacts"} could not be deleted. Reload the page and try again.`
-          : undefined
-      }
-      onConfirm={() => void confirm()}
-      onClose={onClose}
-    >
-      {single ? (
-        `The links to “${first.title}” will stop working for everyone. This cannot be undone.`
-      ) : (
-        <>
-          <p>Their links will stop working for everyone. This cannot be undone.</p>
-          <ul className="mt-3 space-y-1 text-ink">
-            {remaining.slice(0, unlisted === 1 ? LISTED_TITLES + 1 : LISTED_TITLES).map((artifact) => (
-              <li key={artifact.id} className="truncate">
-                {artifact.title}
-              </li>
-            ))}
-            {unlisted > 1 && <li className="text-muted">and {unlisted} more</li>}
-          </ul>
-        </>
-      )}
-    </ConfirmDialog>
-  )
-}
-
 function EmptyList({ filtered }: { readonly filtered: boolean }) {
   if (filtered) return <Notice title="Nothing matches these filters">Remove a filter to see more.</Notice>
   return (
@@ -220,16 +161,6 @@ function EmptyList({ filtered }: { readonly filtered: boolean }) {
         <Commands lines={[`artiflow auth login ${location.origin}`, "artiflow publish report.html"]} />
       </div>
     </Notice>
-  )
-}
-
-function BarButton({ danger = false, ...props }: ComponentProps<"button"> & { readonly danger?: boolean }) {
-  return (
-    <button
-      type="button"
-      className={`inline-flex h-8 items-center gap-1.5 rounded-md px-2.5 text-[13px] font-medium transition-colors ${danger ? "hover:bg-danger-tint hover:text-danger" : "hover:bg-raised"}`}
-      {...props}
-    />
   )
 }
 
@@ -301,8 +232,7 @@ function ArtifactRows({
   readonly total: number | undefined
 }) {
   const now = useNow()
-  const [selectedIds, setSelectedIds] = useState<ReadonlySet<ArtifactId>>(new Set())
-  const anchor = useRef<ArtifactId>(undefined)
+  const { selected, select, selectAll: selectEvery } = useSelection(artifacts)
   const [editing, setEditing] = useState<ReadonlyArray<ArtifactSummary>>()
   const [deleting, setDeleting] = useState<ReadonlyArray<ArtifactSummary>>()
   // A finished change can remove the button that started it, so the keyboard goes on from the top of the list.
@@ -311,25 +241,6 @@ function ArtifactRows({
   useEffect(() => {
     if (changes > 0) selectAll.current?.focus({ preventScroll: true })
   }, [changes])
-  // Only what is listed counts, so that nothing out of sight is ever edited or deleted.
-  const selected = artifacts.filter((artifact) => selectedIds.has(artifact.id))
-
-  /** Selects one artifact, or with a range everything between it and the one that was chosen before. */
-  const select = (index: number, on: boolean, range: boolean) => {
-    const from = range ? artifacts.findIndex((artifact) => artifact.id === anchor.current) : -1
-    const chosen = artifacts.slice(
-      from === -1 ? index : Math.min(from, index),
-      (from === -1 ? index : Math.max(from, index)) + 1,
-    )
-    const next = new Set(selectedIds)
-    for (const { id } of chosen) {
-      if (on) next.add(id)
-      else next.delete(id)
-    }
-    setSelectedIds(next)
-    anchor.current = artifacts[index]?.id
-  }
-
   return (
     <>
       <ListBar
@@ -337,7 +248,7 @@ function ArtifactRows({
         total={total}
         listed={artifacts.length}
         selected={selected.length}
-        onSelectAll={(on) => setSelectedIds(new Set(on ? artifacts.map((artifact) => artifact.id) : []))}
+        onSelectAll={selectEvery}
         onEdit={() => setEditing(selected)}
         onDelete={() => setDeleting(selected)}
       />
@@ -347,7 +258,7 @@ function ArtifactRows({
             key={artifact.id}
             artifact={artifact}
             now={now}
-            selected={selectedIds.has(artifact.id)}
+            selected={selected.includes(artifact)}
             onSelect={(on, range) => select(index, on, range)}
             onDelete={() => setDeleting([artifact])}
           />
@@ -359,14 +270,14 @@ function ArtifactRows({
           onClose={() => setEditing(undefined)}
           onSaved={() => {
             setEditing(undefined)
-            setSelectedIds(new Set())
+            selectEvery(false)
             setChanges(changes + 1)
           }}
         />
       )}
       {deleting !== undefined && (
-        <DeleteDialog
-          artifacts={deleting}
+        <DeleteArtifactsDialog
+          artifacts={deleting.map(({ id, title }) => ({ id, title }))}
           onClose={() => setDeleting(undefined)}
           onDeleted={() => {
             setDeleting(undefined)

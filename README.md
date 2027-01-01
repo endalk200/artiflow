@@ -93,6 +93,8 @@ artiflow publish report.html --artifact https://artiflow.example.com/a/STAjsfv4n
 
 To tidy up, open your Artiflow. The list shows how many artifacts each repository and tag has. Select some artifacts to set their repository, change their tags, or delete them together. Hold Shift to select everything in between.
 
+To see what takes up space, open the **Storage** page. It counts every revision, and shows how the total grew over the last 90 days. Choose an artifact to see its revisions, and remove the earlier ones that you no longer need. The artifact link keeps working. The link to a removed revision says that it was removed, and leads to the latest one.
+
 In CI, where no browser is available, set `ARTIFLOW_URL` and `ARTIFLOW_TOKEN`. To get a token, run `artiflow auth login --print-token --name ci` on your own computer.
 
 ## Let your coding agent publish
@@ -110,7 +112,7 @@ Then ask in plain words, such as "publish this report and give me the link". The
 ## Know who can see what
 
 - Anyone who has a link can open the artifact. If a link leaks, delete the artifact.
-- Anyone who has a link can also open every earlier revision, by adding its number to the content link, such as `/c/STAjsfv4nTAogDL36YoI3jAe@1/`. A revision therefore cannot hide a secret that you published by mistake. Delete the artifact, and publish a new one.
+- Anyone who has a link can also open every earlier revision, by adding its number to the content link, such as `/c/STAjsfv4nTAogDL36YoI3jAe@1/`. A revision alone therefore cannot hide a secret that you published by mistake. Publish a corrected revision, and then remove the earlier one on the **Storage** page. Replace the secret as well, because someone may have copied it.
 - Only you can see the list of artifacts, their tags, and the repository, branch, and folder they came from. To leave the last three out, publish with `--no-source`.
 - HTML artifacts run in a browser sandbox, away from your Artiflow session. They can load libraries and call APIs, but they cannot use cookies or `localStorage`.
 - A CLI token can publish, list, and delete. You can cancel each token on the **CLI tokens** page.

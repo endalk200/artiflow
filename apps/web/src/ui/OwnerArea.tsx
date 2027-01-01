@@ -1,7 +1,7 @@
 import { useAtom, useAtomSet, useAtomValue } from "@effect/atom-react"
 import { Link } from "@tanstack/react-router"
 import { AsyncResult } from "effect/reactivity"
-import { KeyRound, LayoutList, LogOut, SquareTerminal } from "lucide-react"
+import { HardDrive, KeyRound, LayoutList, LogOut, SquareTerminal } from "lucide-react"
 import { type ReactNode, useState } from "react"
 import { sessionAtom, signInAtom, signOutAtom } from "./api.ts"
 import { Button, ErrorText, FullPageNotice, HomeLink, inputClass, Mark } from "./components.tsx"
@@ -52,7 +52,7 @@ function SignIn() {
 }
 
 const navigationClass =
-  "flex h-9 items-center gap-2.5 rounded-md px-2.5 text-[13px] font-medium text-muted transition-colors hover:text-ink md:h-8 [&.active]:bg-raised [&.active]:text-ink"
+  "flex h-9 items-center gap-2.5 rounded-md px-2.5 text-[13px] font-medium whitespace-nowrap text-muted transition-colors hover:text-ink md:h-8 [&.active]:bg-raised [&.active]:text-ink"
 
 /** A bar above the page on a phone, and a column beside it on anything wider. */
 function Navigation() {
@@ -66,6 +66,10 @@ function Navigation() {
         <Link to="/" className={navigationClass}>
           <LayoutList className="size-4 max-sm:hidden" aria-hidden="true" />
           Artifacts
+        </Link>
+        <Link to="/storage" className={navigationClass}>
+          <HardDrive className="size-4 max-sm:hidden" aria-hidden="true" />
+          Storage
         </Link>
         <Link to="/tokens" className={navigationClass}>
           <KeyRound className="size-4 max-sm:hidden" aria-hidden="true" />

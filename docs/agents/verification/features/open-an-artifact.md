@@ -46,6 +46,7 @@ Preconditions:
 - The artifact runs in a frame. Without `--frame`, its text is not found on the artifact page. On a content link there is no frame, so leave `--frame` out.
 - `Open alone` opens a tab, and later commands act on it until you switch back.
 - The button reads `Copied` for only two seconds, which can pass between two commands. Prove the copy with `v browser clipboard`.
+- An earlier revision that the owner removed answers `410`. [See what is stored, and remove revisions](./see-and-free-storage.md) covers that.
 - `/c/<id>/` answers `200` directly. It redirects only without the last slash, or when the entry is in a subfolder. Add `-L` to `v http` to follow that.
 - The names of file buttons include the size, such as `notes.txt 19 B`, so match them with `/notes.txt/`.
 - The viewer that shows a PDF is not in the accessibility tree. Only the screenshot proves it, and it can need a second to draw, so take another one when the page is empty.

@@ -15,8 +15,10 @@ import { OwnerArea } from "./OwnerArea.tsx"
 import { ArtifactPage } from "./pages/ArtifactPage.tsx"
 import { ArtifactsPage } from "./pages/ArtifactsPage.tsx"
 import { ConnectPage } from "./pages/ConnectPage.tsx"
+import { StoragePage } from "./pages/StoragePage.tsx"
 import { TokensPage } from "./pages/TokensPage.tsx"
 import { parseSearch, readSearch } from "./readSearch.ts"
+import { StorageFilter } from "./storage.ts"
 import "./styles.css"
 
 const rootRoute = createRootRoute({
@@ -34,6 +36,17 @@ const artifactsRoute = createRoute({
   component: () => (
     <OwnerArea>
       <ArtifactsPage />
+    </OwnerArea>
+  ),
+})
+
+const storageRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/storage",
+  validateSearch: readSearch(StorageFilter),
+  component: () => (
+    <OwnerArea>
+      <StoragePage />
     </OwnerArea>
   ),
 })
@@ -65,7 +78,7 @@ const artifactRoute = createRoute({ getParentRoute: () => rootRoute, path: "/a/$
 const router = createRouter({
   parseSearch,
   stringifySearch: stringifySearchWith(String),
-  routeTree: rootRoute.addChildren([artifactsRoute, tokensRoute, connectRoute, artifactRoute]),
+  routeTree: rootRoute.addChildren([artifactsRoute, storageRoute, tokensRoute, connectRoute, artifactRoute]),
 })
 
 declare module "@tanstack/react-router" {
