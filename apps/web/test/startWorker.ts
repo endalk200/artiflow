@@ -71,7 +71,10 @@ export const startWorker = async (
           throw error
         },
       ),
-    /** Runs a statement on this Worker's own database. */
+    /**
+     * Runs a statement on this Worker's own database, from a process of its own. A request that writes at the same moment
+     * fails, because the database is locked.
+     */
     sql: async (command: string): Promise<unknown> => {
       const { stdout } = await run(
         "npx",

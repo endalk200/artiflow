@@ -127,23 +127,6 @@ describe("removing revisions", () => {
     })
   })
 
-  it.concurrent("also removes a file that was still being sent a second time, at a later clean-up", async ({
-    expect,
-  }) => {
-    const { id } = await publish(origin, owner, file("one"))
-    const target = await beginRevision(origin, owner, id, file("1234567890"))
-    const slow = await slowUpload(origin, owner, target, text("a.txt", "1234567890"))
-    await finish(origin, owner, target, file("1234567890"))
-    await revise(origin, owner, id, file("three"))
-    await remove(id, [2])
-    await slow.finish()
-    const key = `artifacts/${id}/2/a.txt`
-    expect(await worker.hasStoredFile(key)).toBe(true)
-    await worker.sql(`UPDATE revision_file_removal SET requested_at = 0 WHERE artifact_id = '${id}'`)
-    await worker.runSchedule()
-    expect(await worker.hasStoredFile(key)).toBe(false)
-  })
-
   it.concurrent("does not say that a revision was removed when it was never published", async ({ expect }) => {
     const { id } = await publish(origin, owner, file("one"))
     await beginRevision(origin, owner, id, file("unfinished"))
@@ -160,6 +143,22 @@ describe("removing revisions", () => {
     for (const missing of [id, ArtifactId.make("0".repeat(24))]) {
       await expect(remove(missing, [1])).rejects.toMatchObject({ _tag: "ArtifactNotFound" })
     }
+  })
+
+  // Runs on its own, like every test here that uses `sql`, which locks the database for a moment.
+  it("also removes a file that was still being sent a second time, at a later clean-up", async ({ expect }) => {
+    const { id } = await publish(origin, owner, file("one"))
+    const target = await beginRevision(origin, owner, id, file("1234567890"))
+    const slow = await slowUpload(origin, owner, target, text("a.txt", "1234567890"))
+    await finish(origin, owner, target, file("1234567890"))
+    await revise(origin, owner, id, file("three"))
+    await remove(id, [2])
+    await slow.finish()
+    const key = `artifacts/${id}/2/a.txt`
+    expect(await worker.hasStoredFile(key)).toBe(true)
+    await worker.sql(`UPDATE revision_file_removal SET requested_at = 0 WHERE artifact_id = '${id}'`)
+    await worker.runSchedule()
+    expect(await worker.hasStoredFile(key)).toBe(false)
   })
 })
 
@@ -178,18 +177,6 @@ it.concurrent("explains a removed revision to people, and gives anything else on
   expect([image.status, image.headers.get("content-type")?.split(";")[0]]).toEqual([410, "text/plain"])
 })
 
-it.concurrent("also explains a revision that is removed while someone is opening it", async ({ expect }) => {
-  const { id } = await publish(origin, owner, file("one"))
-  await revise(origin, owner, id, file("two"))
-  // What a request sees that found the revision just before the removal: it is listed, but its files are gone.
-  await worker.sql(
-    `UPDATE revision SET files = replace(files, 'a.txt', 'gone.txt') WHERE artifact_id = '${id}' AND number = 1`,
-  )
-  expect((await get(`/c/${id}@1/gone.txt`)).status).toBe(404)
-  await worker.sql(`INSERT INTO removed_revision VALUES ('${id}', 1)`)
-  expect((await get(`/c/${id}@1/gone.txt`)).status).toBe(410)
-})
-
 it.concurrent("shows sizes and removes revisions only for the owner in a browser", async ({ expect }) => {
   const { id } = await publish(origin, owner, file("one"))
   await revise(origin, owner, id, file("two"))
@@ -199,4 +186,16 @@ it.concurrent("shows sizes and removes revisions only for the owner in a browser
     await expect(rpc(origin, headers, (client) => client.GetStorage())).rejects.toMatchObject({ _tag: "Unauthorized" })
   }
   expect(await read(`/c/${id}@1/`)).toBe("one")
+})
+
+it("also explains a revision that is removed while someone is opening it", async ({ expect }) => {
+  const { id } = await publish(origin, owner, file("one"))
+  await revise(origin, owner, id, file("two"))
+  // What a request sees that found the revision just before the removal: it is listed, but its files are gone.
+  await worker.sql(
+    `UPDATE revision SET files = replace(files, 'a.txt', 'gone.txt') WHERE artifact_id = '${id}' AND number = 1`,
+  )
+  expect((await get(`/c/${id}@1/gone.txt`)).status).toBe(404)
+  await worker.sql(`INSERT INTO removed_revision VALUES ('${id}', 1)`)
+  expect((await get(`/c/${id}@1/gone.txt`)).status).toBe(410)
 })
